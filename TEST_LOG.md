@@ -338,6 +338,60 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 18 - the remaining teacher audit hooks, and a student-organization bug
+
+- **Audit coverage completed for the teacher paths named in cycle 14**: group
+  create (`teacher.group.create`), group delete (`teacher.group.delete`), member
+  add (`teacher.group.member_add`), member remove
+  (`teacher.group.member_remove`), student create (`teacher.student.create`),
+  student update (`teacher.student.update`), student delete
+  (`teacher.student.delete`) and exam edit (`teacher.exam.edit`). Result release
+  already writes its own entry through `EvaluationService.toggle_result_release`.
+  `testing/test_phase29_teacher_audit_and_student_org.py` covers the group,
+  member and student paths.
+- **C18-1 (High) A student created from the teacher dashboard belonged to no
+  organization.** `POST /teacher/student/create` built the `User` with email,
+  name, password hash and role, and no `organization_id` at all. The account was
+  then invisible to every organization-scoped screen - the teacher's own student
+  list, the org admin's user list - and the profile page (scoped in cycle 11)
+  returned 404 for the teacher who had just created it. Fixed by setting
+  `organization_id` from the teacher. Regression test asserts the stored value,
+  not just the redirect.
+
+Suites re-run green: phase 10, 19, 26, 28, 29.
+
+---
+
+## Cycle 17 - timing edges
+
+Method: real server on PostgreSQL with four exams and five sessions built around
+the boundaries, then requests that cross each one.
+
+| Case | Expected | Actual |
+|---|---|---|
+| Exam that starts in an hour | refused | 302 to the dashboard |
+| Exam that ended a minute ago | refused | 302 |
+| Open exam | loads | 200 |
+| Submit on an ended exam | refused | 302 |
+| Save an answer after the session's overall deadline | refused | 400 "Overall exam deadline has expired. Answer rejected." |
+| Timer state after that deadline | expired | `{"status": "submitted", "is_expired": true}` - the session was finalized |
+| Answer 1.5 s before the deadline | accepted | 200 |
+| Answer 4.5 s after it | refused | 400 |
+
+Timezone handling: a naive ISO string is treated as UTC, an explicit `+05:30`
+offset converts to the correct instant, and both exam forms convert the browser's
+local `datetime-local` value with `new Date(...).toISOString()` before sending, so
+a teacher in IST gets the time they picked. A DST-gap local time
+(`2027-03-14T02:30` in America/New_York, which does not exist) has no special
+meaning: it is read as naive UTC. Worth a doc line for API clients - send an
+offset, or the time is taken as UTC.
+
+Server clock skew: the app computes deadlines from `utc_now()` on the server, and
+the boundary test above (accepted at -1.5 s, refused at +4.5 s) is the behaviour
+that matters; a client whose clock is wrong cannot extend its own deadline.
+
+---
+
 ## Cycle 16 - backup/restore and upgrade on a populated database
 
 Dataset: the load database - 201 users, 1 organization, 200 group memberships,

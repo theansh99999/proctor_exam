@@ -613,6 +613,8 @@ def create_group(name: str = Form(...), db: Session = Depends(database.get_db), 
 
     db.commit()
 
+    _audit(db, current_user, "teacher.group.create", "group", new_group.id, metadata={"name": new_group.name})
+
     return RedirectResponse(url="/teacher/dashboard", status_code=302)
 
 
@@ -713,9 +715,15 @@ def delete_group(group_id: int, db: Session = Depends(database.get_db), current_
 
         raise HTTPException(status_code=404, detail="Group not found or not authorized")
 
+    deleted_group = {"id": group.id, "name": group.name}
+
     db.delete(group)
 
     db.commit()
+
+    _audit(db, current_user, "teacher.group.delete", "group", deleted_group["id"],
+
+           metadata={"name": deleted_group["name"]})
 
     return RedirectResponse(url="/teacher/dashboard", status_code=302)
 
@@ -785,13 +793,20 @@ def create_student(
 
         password_hash=auth.get_password_hash(password),
 
-        role="student"  # Always force student role
+        role="student",  # Always force student role
+
+        # A student created here belongs to the teacher's organization. Without
+        # this the account landed in no organization at all, so it disappeared
+        # from every org-scoped list and page.
+        organization_id=current_user.organization_id,
 
     )
 
     db.add(new_student)
 
     db.commit()
+
+    _audit(db, current_user, "teacher.student.create", "user", new_student.id, metadata={"email": new_student.email})
 
     return RedirectResponse(url="/teacher/dashboard", status_code=302)
 
@@ -865,6 +880,10 @@ def update_student(
 
     db.commit()
 
+    _audit(db, current_user, "teacher.student.update", "user", student.id,
+
+           metadata={"email": student.email, "password_changed": bool(password.strip())})
+
     return RedirectResponse(url="/teacher/dashboard", status_code=302)
 
 
@@ -933,9 +952,15 @@ def delete_student(
 
 
 
+    deleted_student = {"id": student.id, "email": student.email}
+
     db.delete(student)
 
     db.commit()
+
+    _audit(db, current_user, "teacher.student.delete", "user", deleted_student["id"],
+
+           metadata={"email": deleted_student["email"]})
 
     return RedirectResponse(url="/teacher/dashboard", status_code=302)
 
@@ -1226,6 +1251,8 @@ def add_member(group_id: int, student_email: str = Form(...), db: Session = Depe
 
             db.commit()
 
+            _audit(db, current_user, "teacher.group.member_add", "group", group_id, metadata={"email": clean_email})
+
     return RedirectResponse(url=f"/teacher/group/{group_id}", status_code=302)
 
 
@@ -1343,9 +1370,15 @@ def remove_member(group_id: int, member_id: int, db: Session = Depends(database.
 
     if member:
 
+        removed_email = member.student_email or member.email
+
         db.delete(member)
 
         db.commit()
+
+        _audit(db, current_user, "teacher.group.member_remove", "group", group_id,
+
+               metadata={"email": removed_email})
 
     return RedirectResponse(url=f"/teacher/group/{group_id}", status_code=302)
 
@@ -2455,6 +2488,8 @@ def api_edit_exam(
 
 
     db.commit()
+
+    _audit(db, current_user, "teacher.exam.edit", "exam", exam_id, metadata={"title": exam.title})
 
     return {"status": "success"}
 
