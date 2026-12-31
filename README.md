@@ -145,7 +145,7 @@ cp .env.example .env
 Update `.env` with your PostgreSQL database URL, secret key, and optional SMTP credentials. Refer to [`docs/ENVIRONMENT_VARIABLES.md`](docs/ENVIRONMENT_VARIABLES.md) for full configuration specifications.
 
 ### 3. Run Database Migrations
-ExamProctor includes an ordered migration runner with status inspection:
+ExamProctor includes an ordered migration runner with status inspection. On an empty database it creates the base schema first, then applies every additive step, so it is safe to run before the application has ever started:
 ```bash
 # Check current migration status
 python migrations/run_migrations.py status
@@ -153,8 +153,21 @@ python migrations/run_migrations.py status
 # Apply all migrations
 python migrations/run_migrations.py upgrade
 ```
+In development and staging the application also creates any missing tables and applies pending migrations at startup, so an existing database picks up new columns after a deploy without shell access. Production relies on the commands above.
 
-### 4. Start the Application
+### 4. Create the first Super Admin
+The public registration form only creates students, so a fresh install has no administrator until you provision one:
+```bash
+# Interactive: prompts for the password without echoing it
+python scripts/seed_super_admin.py --email admin@yourdomain.com
+
+# Non-interactive (CI, Render one-off job): password comes from the environment
+SUPER_ADMIN_PASSWORD="ChangeMeOnFirstLogin#2026" \
+  python scripts/seed_super_admin.py --email admin@yourdomain.com --non-interactive
+```
+Re-running it for an existing address is refused; use `--reset-password` to rotate the password instead.
+
+### 5. Start the Application
 ```bash
 # Start Web Server
 uvicorn main:app --host 0.0.0.0 --port 8000 --reload
@@ -162,7 +175,7 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 # In a separate terminal, start the Background Worker (optional for background tasks)
 python worker.py
 ```
-Visit `http://localhost:8000` to access the platform.
+Visit `http://localhost:8000` and sign in with the Super Admin account. `/health` reports liveness and `/health/ready` reports readiness (database and cache).
 
 ---
 
@@ -184,7 +197,7 @@ docker compose exec web python migrations/run_migrations.py upgrade --confirm
 
 ## 🧪 Running the Test Suite
 
-The repository includes a comprehensive 192-test test harness covering all domain modules, RBAC boundaries, staging migrations, and full lifecycle end-to-end acceptance:
+The repository includes a full test suite of roughly 300 tests covering all domain modules, RBAC boundaries, the migration chain, staging migrations, and full lifecycle end-to-end acceptance:
 
 ```bash
 # Run the complete test suite

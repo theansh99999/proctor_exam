@@ -192,6 +192,84 @@ docs.
 
 ---
 
+## Cycle 8 - setup docs and the documented install path
+
+Method: copied the branch into a clean directory, followed README.md exactly as
+written (no inside knowledge), on a database that had never run the app. Every
+command below was executed; nothing here is read from the source alone.
+
+### Cases and results
+
+| # | Case | Expected | Actual (before fix) |
+|---|---|---|---|
+| 1 | `run_migrations.py status` on an empty database | Lists all 13 steps as PENDING | Pass |
+| 2 | `run_migrations.py upgrade` on an empty database | Applies all 13 steps | **Crashes: `NoSuchTableError: users`** after creating `organizations` |
+| 3 | `run_migrations.py upgrade` after the schema exists | Applies all 13 steps | **Crashes at step 13: `'Engine' object has no attribute 'get_bind'`** |
+| 4 | App startup on a fresh database | Serves pages | Serves pages, but logs `[FATAL]` for step 13 on every boot |
+| 5 | `python worker.py` | Runs reminders, sync retries, auto-finalization | **Sync-retry job raises `type object 'SyncRecord' has no attribute 'retry_count'` on every poll** |
+| 6 | Fresh install, then sign in | An admin exists to sign in with | **No path to an admin account**: public registration creates students only and the README never mentions `scripts/seed_super_admin.py` |
+| 7 | `scripts/seed_super_admin.py` on the fresh database | Creates the account | Pass, then `POST /login` returns 302 to `/admin/dashboard` and the dashboard renders (200, 16 KB) |
+| 8 | `/health`, `/health/ready` | 200 | 200 (ready reports the Redis fallback) |
+| 9 | `.env.example` plus the environment variable reference | Documents what the code reads | Missing `PORT`, `TESTING`, `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_NAME`, `SUPER_ADMIN_PASSWORD` |
+| 10 | README test-suite claim | Matches the repository | Claims a "192-test" harness; 295 tests are discovered |
+
+### Findings and fixes
+
+- **C8-1 (High) The documented migration command could not run on a new
+  database.** Every step is additive and assumes the ORM-created schema is
+  already present, so step 1 failed reflecting the `users` table. Fix: the
+  runner now creates the base schema from the models when `users` is absent,
+  prints `[BOOTSTRAP]`, and then applies the chain. An empty database now
+  upgrades to 13/13 with exit code 0, and a second run applies nothing.
+- **C8-2 (High) Step 13 (`phase_13_proctoring_detection`) was incompatible
+  with the runner.** It expected a Session and called `db.get_bind()`, while the
+  runner passes an Engine, so the step raised every time. Consequences: the
+  documented upgrade never completed, the app's startup migration logged
+  `[FATAL]` on every boot, and an existing deployment would never gain
+  `look_away_threshold_seconds` or `phone_detection`. Fix: it now accepts an
+  Engine or a Session, the same contract every other migration in the directory
+  already used.
+- **C8-3 (High) The background worker's sync-retry job was dead code.** It
+  filtered on `SyncRecord.retry_count`, a column that does not exist (the model
+  has `attempts`), so the query raised on every poll and no failed ServiceNow
+  sync was ever retried. The `docker compose` stack runs exactly this command
+  every 30 seconds, so the error was continuous. Fix: filter on `attempts`, which
+  `IntegrationService.retry_failed_sync` increments. Verified the loop now
+  retries a failed record once and stops after three attempts.
+- **C8-4 (High, documentation) A fresh install had no administrator.** The
+  public registration form only creates students and nothing in the README
+  created a Super Admin, so the documented path ended at a login page nobody
+  could pass. Fix: the README now has a "Create the first Super Admin" step with
+  both the interactive and the non-interactive form of the seed script, and
+  notes that re-running it is refused and `--reset-password` rotates instead.
+  Verified end to end on the fresh database.
+- **C8-5 (Low, documentation)** README claimed a 192-test harness (295 are
+  discovered) and the environment reference omitted `PORT`, `TESTING` and the
+  three `SUPER_ADMIN_*` variables. Both fixed; a new "Bootstrap & Seeding"
+  section documents the seed variables.
+
+### Regression tests
+
+`testing/test_phase25_setup_docs.py` (12 tests, green): upgrade on an empty
+SQLite database reaches 13/13 with the phase-13 columns present, a second run is
+idempotent, phase 13 accepts an Engine and a Session and adds nothing twice, the
+worker retries a failed record and skips an exhausted one, `SyncRecord` has no
+`retry_count`, every environment variable the code reads is documented, every
+`docs/` link in the README resolves, and the README does not pin a test count.
+The last three are documentation-drift guards: they fail the suite if the docs
+fall behind the code again.
+
+### Not covered in this cycle
+
+The Docker build and the compose stack (no Docker daemon in this environment),
+the Render deployment, and a real Postgres 15 install: the fresh-clone path
+above ran on SQLite, and Postgres schema behaviour is covered only by the
+existing staging suite. The `--confirm` guard on `upgrade` is exercised through
+`run_upgrade(confirm=True)` (what the app uses at startup) rather than through
+the CLI's production-name heuristic.
+
+---
+
 ## Capacity measurements
 
 Conditions: local PostgreSQL 14, one uvicorn worker, 200 students, 5 exams, 100
@@ -212,7 +290,11 @@ hardware.
 
 ## Waiting on Ansh (do not do unilaterally)
 
-1. Background worker for email, ServiceNow sync and auto-finalization.
+1. Run the background worker as a managed process in production. The worker
+   itself exists and works (`python worker.py [interval]`, defined as the
+   `worker` service in `docker-compose.yml`); what is missing is a worker
+   process on the current host, so email, ServiceNow sync retries and
+   auto-finalization of expired sessions do not happen there today.
 2. Server-side pagination for submissions, users and results tables.
 3. Composite indexes for the hot paths.
 4. Auth lookup caching in Redis.

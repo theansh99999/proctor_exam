@@ -58,10 +58,12 @@ class BackgroundWorker:
         """Retry transient failed external integration syncs up to max retries."""
         retried_count = 0
         try:
-            # Query failed sync records that haven't exceeded 3 retries
+            # Query failed sync records that haven't exceeded 3 attempts
+            # (SyncRecord.attempts is the retry counter; it starts at 1 and is
+            # incremented by IntegrationService.retry_failed_sync).
             failed_syncs = db.query(models.SyncRecord).filter(
                 models.SyncRecord.status == "failed",
-                models.SyncRecord.retry_count < 3
+                models.SyncRecord.attempts < 3
             ).limit(10).all()
 
             for sync in failed_syncs:

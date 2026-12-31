@@ -79,6 +79,17 @@ def run_upgrade(engine, confirm: bool = False):
     with engine.connect() as conn:
         applied = get_applied_migrations(conn)
 
+    # A brand-new database has no tables yet. The steps below are additive and
+    # assume the ORM-created base schema is already there, so create it first:
+    # that makes `upgrade` work on an empty database (fresh clone, new host)
+    # and is a no-op once the tables exist.
+    with engine.connect() as conn:
+        existing_tables = set(inspect(conn).get_table_names())
+    if "users" not in existing_tables:
+        print("[BOOTSTRAP] Empty database detected - creating the base schema from models.")
+        import models
+        models.Base.metadata.create_all(bind=engine)
+
     print(f"[MIGRATION] Starting migration upgrade on: {engine.url.render_as_string(hide_password=True)}")
 
     for version, mod_path, desc in MIGRATION_STEPS:

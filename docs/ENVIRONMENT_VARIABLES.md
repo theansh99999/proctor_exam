@@ -10,6 +10,8 @@ This document provides a comprehensive specification of all environment variable
 | `APP_NAME` | string | `ExamProctor API` | No | Platform display name in OpenAPI schema and notification headers. |
 | `DEBUG` | boolean | `False` | No | Enables debug stack traces in errors. Must be `False` in production. |
 | `API_V1_PREFIX` | string | `/api/v1` | No | Global URL route prefix for version 1 REST APIs. |
+| `PORT` | integer | `10000` | No | Port bound by `python main.py` and by the proctoring service entrypoint (`10001` there). Ignored when you start uvicorn directly with `--port`. |
+| `TESTING` | string | *(unset)* | No | Set to `1` in the test harness. Disables the startup table-creation and migration pass so tests control the schema themselves. |
 
 ---
 
@@ -81,7 +83,16 @@ This document provides a comprehensive specification of all environment variable
 
 ---
 
-## 8. Safe Configuration Inspection
+## 8. Bootstrap & Seeding
+
+| Variable | Type | Default | Required in Prod | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `SUPER_ADMIN_EMAIL` | string | `None` | On first install | Address for the first Super Admin created by `scripts/seed_super_admin.py`. The public registration form only creates students, so this account is the only way into a fresh install. |
+| `SUPER_ADMIN_NAME` | string | `Platform Super Administrator` | No | Display name for that account. |
+| `SUPER_ADMIN_PASSWORD` | string | `None` | On first install | Password for that account when running with `--non-interactive` (sensitive). Omit it to be prompted with `getpass`. |
+
+
+## 9. Safe Configuration Inspection
 
 To inspect the runtime configuration without leaking sensitive credentials, use `get_sanitized_config()`:
 ```python

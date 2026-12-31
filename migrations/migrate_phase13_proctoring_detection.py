@@ -16,6 +16,7 @@ import sys
 import os
 
 from sqlalchemy import inspect, text
+from sqlalchemy.orm import sessionmaker
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -35,6 +36,12 @@ def upgrade(db=None) -> dict:
     should_close = False
     if db is None:
         db = SessionLocal()
+        should_close = True
+    elif hasattr(db, "connect") and not hasattr(db, "get_bind"):
+        # The migration runner hands us an Engine; every other migration in this
+        # directory accepts both an Engine and a Session.
+        SessionMaker = sessionmaker(bind=db)
+        db = SessionMaker()
         should_close = True
 
     try:
@@ -59,6 +66,10 @@ def downgrade(db=None) -> dict:
     should_close = False
     if db is None:
         db = SessionLocal()
+        should_close = True
+    elif hasattr(db, "connect") and not hasattr(db, "get_bind"):
+        SessionMaker = sessionmaker(bind=db)
+        db = SessionMaker()
         should_close = True
 
     try:
