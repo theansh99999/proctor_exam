@@ -159,6 +159,9 @@
                                     {% for name in opt.students %}
                                     <span class="badge bg-secondary bg-opacity-25 text-body-secondary border border-secondary border-opacity-25 fw-normal" style="font-size: 0.72rem;">{{ name }}</span>
                                     {% endfor %}
+                                    {% if opt.students_more %}
+                                    <span class="badge bg-secondary bg-opacity-25 text-body-secondary border border-secondary border-opacity-25 fw-normal" style="font-size: 0.72rem;">+{{ opt.students_more }} more</span>
+                                    {% endif %}
                                 </div>
                                 {% endif %}
                             </div>

@@ -93,6 +93,27 @@ class TestSubmissionsPagePagination(unittest.TestCase):
         html = self._page("?page=999&page_size=10")
         self.assertIn("Cand0060", html)
 
+    def test_per_question_analysis_names_are_capped(self):
+        # The per-option breakdown used to print every candidate's name for
+        # every question: 11.58 MB of HTML at 10,000 submissions. The count
+        # stays exact, the name list is a sample.
+        for n in range(1, 6):
+            question = models.Question(exam_id=self.exam.id, text=f"Q{n}", marks=1,
+                                       question_type="single_choice")
+            self.db.add(question); self.db.commit()
+            option = models.Option(question_id=question.id, text="Right", is_correct=True)
+            self.db.add(option); self.db.commit()
+            for submission in self.db.query(models.Submission).filter(
+                models.Submission.exam_id == self.exam.id
+            ).all():
+                self.db.add(models.StudentAnswer(question_id=question.id, submission_id=submission.id,
+                                                 selected_option_id=option.id, is_correct=True))
+            self.db.commit()
+        html = self._page("?page=1&page_size=10")
+        self.assertIn("+35 more", html, "the sample should say how many names it left out")
+        self.assertLess(len(html), 400_000,
+                        f"the page is {len(html)} bytes: the analysis is not bounded")
+
     def test_payload_stays_bounded_as_the_cohort_grows(self):
         for i in range(61, 161):
             student = models.User(email=f"cand{i:04d}@example.com", name=f"Cand{i:04d}", role="student",

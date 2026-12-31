@@ -2149,31 +2149,48 @@ def view_submissions(exam_id: int, request: Request, page: int = 1, page_size: i
 
         q_marks = q.marks if q.marks is not None else exam.default_marks
 
-        all_answers = db.query(models.StudentAnswer).filter(models.StudentAnswer.question_id == q.id).all()
+        # One query per question, with the candidate's name joined in. Walking
+        # answer.submission.student.name lazy-loaded a candidate per answer:
+        # 10,000 extra queries for a cohort this size.
+        answer_rows = (
+            db.query(
+                models.StudentAnswer.selected_option_id,
+                models.StudentAnswer.is_correct,
+                models.User.name,
+            )
+            .join(models.Submission, models.Submission.id == models.StudentAnswer.submission_id)
+            .join(models.User, models.User.id == models.Submission.student_id)
+            .filter(models.StudentAnswer.question_id == q.id)
+            .all()
+        )
 
-        correct_count = sum(1 for a in all_answers if a.is_correct)
+        correct_count = sum(1 for row in answer_rows if row[1])
 
-        wrong_count = sum(1 for a in all_answers if not a.is_correct and a.selected_option_id is not None)
+        wrong_count = sum(1 for row in answer_rows if not row[1] and row[0] is not None)
 
-        skipped_count = total_students - len(all_answers)
+        skipped_count = total_students - len(answer_rows)
 
 
 
         # Per-option breakdown
 
+        names_by_option = {}
+
+        for option_id, _is_correct, name in answer_rows:
+
+            if option_id is None:
+
+                continue
+
+            names_by_option.setdefault(option_id, []).append(name)
+
+
+
         option_stats = []
 
         for opt in q.options:
 
-            picked_by = [
-
-                a.submission.student.name
-
-                for a in all_answers
-
-                if a.selected_option_id == opt.id
-
-            ]
+            picked_by = names_by_option.get(opt.id, [])
 
             option_stats.append({
 
@@ -2185,7 +2202,11 @@ def view_submissions(exam_id: int, request: Request, page: int = 1, page_size: i
 
                 "count": len(picked_by),
 
-                "students": picked_by
+                # A sample, not the whole cohort: 10,000 names per option is a
+                # payload nobody reads. The count above is the real number.
+                "students": picked_by[:25],
+
+                "students_more": max(0, len(picked_by) - 25)
 
             })
 
@@ -2277,11 +2298,7 @@ def view_submissions(exam_id: int, request: Request, page: int = 1, page_size: i
 
         "total_possible": total_possible,
 
-        "question_analysis": question_analysis,
-
-        "chart_labels": json.dumps(labels),
-
-        "chart_scores": json.dumps(scores)
+        "question_analysis": question_analysis
 
     })
 

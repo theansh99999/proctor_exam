@@ -2098,3 +2098,23 @@ Tests: `testing/test_phase50_dashboard_statistics.py`, 4 tests - the average is
 the mean of every attempt, pass/fail use raw marks, the named top and bottom
 performers survive the rewrite, and the page issues no row-by-row submission
 query.
+
+## Cycle 51 - the per-question analysis on the submissions page
+
+Seeded the 10k exam with a real paper this time (5 questions, 4 options each,
+50,000 answers) instead of an empty exam, which is what hid this.
+
+- **C51-1 (S2, fixed) the per-question analysis loaded a candidate per answer.**
+  `answer.submission.student.name` walked three relationships for every answer:
+  50,000 lazy loads for one page load. One query per question now joins the
+  candidate in. Page: 1,664 ms -> **777 ms**.
+- **C51-2 (S2, fixed) it also printed every candidate's name under every
+  option.** 11.58 MB of HTML at this size, which is why the page looked fine in
+  cycle 45: the empty exam had no questions. The count stays exact; the name
+  list is a 25-name sample with "+N more" beside it. Page: 11.58 MB -> **0.17 MB**.
+- **C51-3 (S3, fixed) the page was still serialising two chart series the
+  template never reads** (`chart_labels`, `chart_scores`), one entry per
+  submission. Removed.
+
+Tests: `testing/test_phase46_pagination.py` gains a case that the names are
+capped and the page stays bounded with a real paper.
