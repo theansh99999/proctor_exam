@@ -43,6 +43,137 @@ class EmailNotificationChannel(BaseNotificationChannel):
         """Check if SMTP credentials are configured and not placeholder values."""
         return bool(self.username and self.password and not self.username.startswith("your_"))
 
+    # ── message building and transport ────────────────────────────────────────
+    def _build_message(self, recipient_email: str, recipient_name: str, title: str,
+                       message: str, html_content: Optional[str] = None,
+                       action_url: Optional[str] = None) -> MIMEMultipart:
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = title
+        msg["From"] = self.mail_from
+        msg["To"] = recipient_email
+
+        plain_text = f"Hello {recipient_name},\n\n{message}"
+        if action_url:
+            plain_text += f"\n\nView details: {action_url}"
+        plain_text += "\n\n- ExamProctor Automated Notification"
+        msg.attach(MIMEText(plain_text, "plain", "utf-8"))
+
+        if html_content:
+            msg.attach(MIMEText(html_content, "html", "utf-8"))
+        else:
+            fallback_html = f"<p>Hello <strong>{recipient_name}</strong>,</p><p>{message}</p>"
+            if action_url:
+                fallback_html += f"<p><a href='{action_url}'>View Details</a></p>"
+            msg.attach(MIMEText(fallback_html, "html", "utf-8"))
+        return msg
+
+    def _connect(self) -> smtplib.SMTP:
+        """Open one connection. STARTTLS only when the server offers it."""
+        server = smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=10)
+        server.ehlo()
+        if server.has_extn("starttls"):
+            server.starttls()
+            server.ehlo()
+        if self.username:
+            server.login(self.username, self.password)
+        return server
+
+    def deliver_many(self, items) -> Dict[int, "DeliveryResult"]:
+        """Send several emails over one connection.
+
+        A result notification per candidate opened its own connection, ran its
+        own STARTTLS and login: at 10,000 candidates that is 10,000 handshakes.
+        One connection serves a whole chunk; a single bad address fails on its
+        own and the rest of the chunk still goes out. If the server drops the
+        connection, it is reopened once and the remaining messages continue.
+
+        Returns {recipient_id: DeliveryResult}.
+        """
+        results: Dict[int, DeliveryResult] = {}
+        pending = [item for item in items if item.get("recipient_email") and "@" in (item.get("recipient_email") or "")]
+        for item in items:
+            if item not in pending:
+                results[item.get("recipient_id")] = DeliveryResult(
+                    success=False,
+                    channel="email",
+                    recipient_id=item.get("recipient_id"),
+                    error_message="Invalid or missing recipient email address.",
+                    retryable=False,
+                )
+        if not pending:
+            return results
+
+        if os.getenv("MOCK_EMAIL", "").lower() in ("true", "1", "yes"):
+            for item in pending:
+                results[item["recipient_id"]] = DeliveryResult(
+                    success=True, channel="email", recipient_id=item["recipient_id"],
+                    delivered_at=utc_now(),
+                )
+            return results
+
+        if not self.is_configured:
+            for item in pending:
+                results[item["recipient_id"]] = DeliveryResult(
+                    success=False, channel="email", recipient_id=item["recipient_id"],
+                    error_message="SMTP server credentials not configured. Email skipped.",
+                    retryable=False,
+                )
+            return results
+
+        server = None
+        try:
+            server = self._connect()
+            for item in pending:
+                try:
+                    msg = self._build_message(
+                        item["recipient_email"], item.get("recipient_name") or "",
+                        item.get("title") or "", item.get("message") or "",
+                        item.get("html_content"), item.get("action_url"),
+                    )
+                    server.sendmail(self.username, item["recipient_email"], msg.as_string())
+                    results[item["recipient_id"]] = DeliveryResult(
+                        success=True, channel="email", recipient_id=item["recipient_id"],
+                        delivered_at=utc_now(),
+                    )
+                except (smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError) as exc:
+                    # The connection died: reopen once and try this message again.
+                    try:
+                        server.close()
+                    except Exception:
+                        pass
+                    server = self._connect()
+                    try:
+                        server.sendmail(self.username, item["recipient_email"], msg.as_string())
+                        results[item["recipient_id"]] = DeliveryResult(
+                            success=True, channel="email", recipient_id=item["recipient_id"],
+                            delivered_at=utc_now(),
+                        )
+                    except Exception as retry_exc:
+                        results[item["recipient_id"]] = DeliveryResult(
+                            success=False, channel="email", recipient_id=item["recipient_id"],
+                            error_message=f"SMTP reconnect failed: {retry_exc}", retryable=True,
+                        )
+                except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError) as exc:
+                    results[item["recipient_id"]] = DeliveryResult(
+                        success=False, channel="email", recipient_id=item["recipient_id"],
+                        error_message=str(exc), retryable=False,
+                    )
+                except Exception as exc:
+                    results[item["recipient_id"]] = DeliveryResult(
+                        success=False, channel="email", recipient_id=item["recipient_id"],
+                        error_message=str(exc), retryable=True,
+                    )
+        finally:
+            if server is not None:
+                try:
+                    server.quit()
+                except Exception:
+                    try:
+                        server.close()
+                    except Exception:
+                        pass
+        return results
+
     def deliver(
         self,
         recipient_id: int,
@@ -83,33 +214,16 @@ class EmailNotificationChannel(BaseNotificationChannel):
             )
 
         # Prepare MIME message
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = title
-        msg["From"] = self.mail_from
-        msg["To"] = recipient_email
-
-        # Attach Plain-text part
-        plain_text = f"Hello {recipient_name},\n\n{message}"
-        if action_url:
-            plain_text += f"\n\nView details: {action_url}"
-        plain_text += "\n\n— ExamProctor Automated Notification"
-        msg.attach(MIMEText(plain_text, "plain", "utf-8"))
-
-        # Attach HTML part
-        if html_content:
-            msg.attach(MIMEText(html_content, "html", "utf-8"))
-        else:
-            fallback_html = f"<p>Hello <strong>{recipient_name}</strong>,</p><p>{message}</p>"
-            if action_url:
-                fallback_html += f"<p><a href='{action_url}'>View Details</a></p>"
-            msg.attach(MIMEText(fallback_html, "html", "utf-8"))
+        msg = self._build_message(recipient_email, recipient_name, title, message, html_content, action_url)
 
         last_error = ""
         for attempt in range(1, self.max_retries + 1):
             try:
                 with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=10) as server:
                     server.ehlo()
-                    server.starttls()
+                    if server.has_extn("starttls"):
+                        server.starttls()
+                        server.ehlo()
                     server.login(self.username, self.password)
                     server.sendmail(self.username, recipient_email, msg.as_string())
 

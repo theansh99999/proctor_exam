@@ -2371,3 +2371,36 @@ batched and cannot be, as written:
   log per channel per candidate (in_app, email, composite), so a 10,000-candidate
   release writes 30,000 log rows. That is expected, but it is the table that
   will grow fastest.
+
+## Cycle 61 - the email side of the fan-out: one connection per chunk
+
+Closing C60-1, with a local SMTP sink so the mail path could actually be run.
+
+- **Harness: `testing/smtp_sink.py`.** A small SMTP server (plain, no STARTTLS)
+  that counts connections and messages, records the bodies and can refuse
+  specific recipients. Runs in-process for tests or as a script for
+  measurements. Without it this path could not be exercised at all.
+- **C61-1 (S2, fixed) every email opened its own SMTP connection.** Against the
+  sink, sending result notifications one at a time cost **50.6 s and 1,000
+  connections for 1,000 candidates**, and **99.4 s and 2,000 connections for
+  2,000**. `EmailNotificationChannel.deliver_many` now opens one connection,
+  logs in once and sends the whole batch over it: **1.1 s for 1,000** and
+  **2.3 s for 2,000, one connection each** - about 44x faster, and 1/100th of
+  the handshakes in the worker (which batches per chunk of 100).
+  - A single bad address fails on its own: the sink refuses one recipient and
+    the rest of the chunk still goes out (test).
+  - If the server drops the connection it is reopened once and the message
+    retried; a refused recipient is not retried.
+  - STARTTLS now happens only when the server advertises it, so a plain relay
+    (and the sink) works. The one-off `deliver()` path keeps its own connection
+    and its retry loop for single emails.
+- The bulk notification path uses `deliver_many` and records the per-recipient
+  result in the delivery log, so a failed address is visible rather than silent.
+
+Tests: `testing/test_phase53_email_batching.py`, 7 tests - one connection for a
+chunk, one bad recipient isolated, an invalid address fails without opening a
+connection, an empty batch sends nothing, the one-off path still opens its own
+connection, the single and batched paths carry the same words, and a full
+service-level batch of 12 notifications uses one connection and sends nothing on
+a re-run. Full suite 69/69 green except the staging module that needs its own
+Postgres.

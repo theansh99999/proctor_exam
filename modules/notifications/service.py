@@ -477,6 +477,25 @@ class NotificationService:
         if notifications:
             db.flush()
 
+        # One connection for the chunk's emails: a connection, STARTTLS and login
+        # per candidate is what made the email side of a cohort unusable.
+        email_items = [
+            {
+                "recipient_id": student_id,
+                "recipient_email": recipient.email,
+                "recipient_name": recipient.name,
+                "title": title,
+                "message": message,
+                "html_content": html,
+                "action_url": f"/student/my_report/{exam.id}",
+            }
+            for student_id, recipient, prefs, title, message, html, idem_key in pending
+            if prefs.email_enabled
+        ]
+        email_results = (
+            EmailNotificationChannel().deliver_many(email_items) if email_items else {}
+        )
+
         for student_id, recipient, prefs, title, message, html, idem_key in pending:
             notification = notifications.get(student_id)
             notification_id = notification.id if notification is not None else None
@@ -494,17 +513,8 @@ class NotificationService:
                     delivered_at=utc_now(),
                 ))
 
-            if prefs.email_enabled:
-                email_result = EmailNotificationChannel().deliver(
-                    recipient_id=student_id,
-                    recipient_email=recipient.email,
-                    recipient_name=recipient.name,
-                    title=title,
-                    message=message,
-                    html_content=html,
-                    action_url=f"/student/my_report/{exam.id}",
-                    event_metadata={"category": "evaluation", "event_type": event_type},
-                )
+            if prefs.email_enabled and email_results.get(student_id) is not None:
+                email_result = email_results[student_id]
                 db.add(models.NotificationDeliveryLog(
                     notification_id=notification_id,
                     organization_id=exam.organization_id,
