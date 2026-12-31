@@ -33,7 +33,8 @@ MIGRATION_STEPS = [
     ("phase_10_admin", "migrations.migrate_phase10_admin", "Phase 10: Platform & Org Administration, Audit Logs"),
     ("phase_11_advanced", "migrations.migrate_phase11_advanced_assessments", "Phase 11: Blueprints, Templates, Adaptive Engine, Attempt Policies"),
     ("phase_12_proctoring_service", "migrations.migrate_phase12_proctoring_service", "Phase 12: Proctoring Service owned tables (sessions, events)"),
-    ("phase_13_proctoring_detection", "migrations.migrate_phase13_proctoring_detection", "Phase 13: Configurable look-away threshold and phone detection")
+    ("phase_13_proctoring_detection", "migrations.migrate_phase13_proctoring_detection", "Phase 13: Configurable look-away threshold and phone detection"),
+    ("phase_14_bulk_import_jobs", "migrations.migrate_phase14_bulk_import_jobs", "Phase 14: Bulk student imports run as background jobs")
 ]
 
 

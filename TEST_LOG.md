@@ -2195,3 +2195,34 @@ against the 10k dataset:
   job (it still reads the old response shape for large files), and the Postgres
   migration for the new table is not written. The table is created by
   `create_all` in tests and in a fresh install.
+
+## Cycle 55 - the bulk import job, finished end to end
+
+- **C55-1 (S2, done) migration for `bulk_import_jobs`.** `migrations/migrate_phase14_bulk_import_jobs.py`,
+  registered in `run_migrations.py` after phase 13. Additive and idempotent:
+  creates the table and its indexes if missing, returns "skipped" when it is
+  already there, and drops it on downgrade. Verified against a Postgres database
+  that already held 10,252 users, 10,000 submissions and 115,000 flags: the
+  table was created, a second run skipped, and every existing row count was
+  unchanged. Works on SQLite too (the test suite runs there).
+- **C55-2 (S2, done) the group page drives the job.** The import panel posts as
+  before; when the answer is `queued` it shows a progress bar fed by the status
+  endpoint ("Importing 60 students... 20 / 60", one third filled) and then the
+  finished result: imported, already members, failed with per-row reasons, and
+  the generated passwords as a scrollable list with a "Copy all" button. A file
+  of 50 rows or fewer never shows the progress bar and produces exactly the
+  message it produced before.
+- Verified in Chrome: a 60-row import from the page showed the bar moving
+  0 -> 20 -> 40 -> 60 and then the result, with 60 memberships created and the
+  job row marked done; a 10-row import still completed inline with no progress
+  bar and the same result text.
+
+Tests: `testing/test_phase51_bulk_import_jobs.py`, 11 tests - the small file
+stays inline with no job row and the same response shape, a bad row is reported
+with its reason, a large file answers with a job and imports nothing itself, the
+status endpoint reports a queued job, the worker runs it to completion, the
+passwords are handed over once and not again, a broken job reports why, another
+teacher cannot read the job, and the migration creates the table, keeps existing
+data and is idempotent. Full suite: 67/67 modules green except
+`test_postgres_staging`, which needs a Postgres on localhost:5432 and is
+unrelated to this change.
