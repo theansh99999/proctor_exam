@@ -1430,3 +1430,27 @@ Tests: `testing/test_phase35_csv_export_safety.py`, 5 tests - the neutraliser fo
 every formula prefix and for numbers/None, the teacher export with a formula name
 and a labelled UTC timestamp, and the analytics export with a formula name and a
 formula assessment title.
+
+## Cycle 38 (continued) - email and notification content
+
+Rendered every notification event type and read the output as a recipient would.
+
+- **C38-4 (S2, fixed) every notification email's button was a dead link.** The
+  action URL defaulted to `/dashboard`, a relative path, which a mail client has
+  nothing to resolve against - so "View in Dashboard" in every email went nowhere,
+  and the plain-text part said "View details: /dashboard". Links are now absolute
+  when `APP_BASE_URL` is configured (`core/config.py`, documented in
+  `.env.example`); without it the in-app notification still works and the email
+  keeps the relative path, which is now a documented deployment requirement.
+- **C38-5 (S2, fixed) user-supplied text went into the email HTML unescaped.** A
+  candidate writes their own name and an examiner writes the assessment title, and
+  both were interpolated raw into the body and the header: a title of
+  `Mid-term <script>alert(1)</script>` appeared verbatim in the `<h1>`, and a name
+  of `<b>Ana & "Co"</b>` rendered as markup. Every event type now escapes the
+  name and the title (and the catch-all branch escapes its message), while the
+  subject and plain-text part stay literal text. Verified across all 13 event
+  types plus the catch-all: no raw tag, no script, no unescaped name.
+
+Tests: `testing/test_phase36_notification_email_content.py`, 4 tests over every
+event type - escaped name and title, absolute links with a base URL, the
+documented relative fallback without one, and the catch-all branch.

@@ -41,6 +41,9 @@ if IS_PRODUCTION:
         )
 
 # ── Database Configuration ───────────────────────────────────────────────────
+# Public origin of the deployment, used to build absolute links in email.
+APP_BASE_URL = (os.getenv("APP_BASE_URL") or "").rstrip("/")
+
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/exam_proctor")
 
 # Connection Pooling Settings
