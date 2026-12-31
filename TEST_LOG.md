@@ -261,12 +261,14 @@ fall behind the code again.
 
 ### Not covered in this cycle
 
-The Docker build and the compose stack (no Docker daemon in this environment),
-the Render deployment, and a real Postgres 15 install: the fresh-clone path
-above ran on SQLite, and Postgres schema behaviour is covered only by the
-existing staging suite. The `--confirm` guard on `upgrade` is exercised through
-`run_upgrade(confirm=True)` (what the app uses at startup) rather than through
-the CLI's production-name heuristic.
+The Docker build and the compose stack (no Docker daemon in this environment)
+and the Render deployment. The migration path was verified on both SQLite and
+PostgreSQL 14: an empty database reaches 13/13, and a database that already has
+the schema but is missing step 13 gains `look_away_threshold_seconds` and
+`phone_detection` on the next upgrade (that second case is the one that was
+broken for every existing deployment). The `--confirm` guard on `upgrade` is
+exercised through `run_upgrade(confirm=True)` (what the app uses at startup)
+rather than through the CLI's production-name heuristic.
 
 ---
 
