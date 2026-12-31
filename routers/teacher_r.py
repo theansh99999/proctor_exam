@@ -14,6 +14,48 @@ from core.rbac import normalize_role, PlatformRole
 
 router = APIRouter(prefix="/teacher", tags=["Teacher Dashboard"])
 
+def _my_groups(db, user):
+    """The groups this teacher owns."""
+    return db.query(models.Group).filter(models.Group.teacher_id == user.id).all()
+
+
+def _my_group_ids(db, user):
+    return [g.id for g in _my_groups(db, user)]
+
+
+def _owned_group(db, group_id, user):
+    """The group if this teacher owns it, else None."""
+    return db.query(models.Group).filter(
+        models.Group.id == group_id, models.Group.teacher_id == user.id
+    ).first()
+
+
+def _owned_exam(db, exam_id, user, allow_creator=False):
+    """The exam if this teacher owns it, else None.
+
+    Ownership means the exam's group belongs to the teacher; an exam with no
+    group falls back to its creator. This is the one place that rule lives - it
+    used to be copied into eight handlers, and one copy missing a condition is
+    how the cross-tenant bugs in cycles 11 and 15 happened.
+    """
+    exam = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
+    if exam is None:
+        return None
+    if allow_creator and exam.creator_id == user.id:
+        return exam
+    if exam.group is not None and exam.group.teacher_id == user.id:
+        return exam
+    return None
+
+
+def _require_owned_exam(db, exam_id, user, status_code=403, detail="Not authorized", allow_creator=False):
+    """The exam, or an HTTPException with the status each caller already used."""
+    exam = _owned_exam(db, exam_id, user, allow_creator=allow_creator)
+    if exam is None:
+        raise HTTPException(status_code=status_code, detail=detail)
+    return exam
+
+
 def _audit(db, current_user, action, entity_type, entity_id=None, request=None, metadata=None):
     """Record a teacher action in the audit log.
 
@@ -80,7 +122,7 @@ def calculate_exam_max_marks(questions: list, default_marks: float) -> float:
 
 def dashboard(request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    groups = db.query(models.Group).filter(models.Group.teacher_id == current_user.id).all()
+    groups = _my_groups(db, current_user)
 
     group_ids = [g.id for g in groups]
 
@@ -625,7 +667,7 @@ def view_notifications(request: Request, db: Session = Depends(database.get_db),
 
     now = utc_now()
 
-    groups = db.query(models.Group).filter(models.Group.teacher_id == current_user.id).all()
+    groups = _my_groups(db, current_user)
 
     group_ids = [g.id for g in groups]
 
@@ -675,7 +717,7 @@ def view_notifications(request: Request, db: Session = Depends(database.get_db),
 
 def clear_notifications(db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    groups = db.query(models.Group).filter(models.Group.teacher_id == current_user.id).all()
+    groups = _my_groups(db, current_user)
 
     group_ids = [g.id for g in groups]
 
@@ -709,7 +751,7 @@ def clear_notifications(db: Session = Depends(database.get_db), current_user: mo
 
 def delete_group(group_id: int, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    group = db.query(models.Group).filter(models.Group.id == group_id, models.Group.teacher_id == current_user.id).first()
+    group = _owned_group(db, group_id, current_user)
 
     if not group:
 
@@ -733,11 +775,9 @@ def delete_group(group_id: int, db: Session = Depends(database.get_db), current_
 
 def delete_exam(exam_id: int, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    exam = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
+    exam = _require_owned_exam(db, exam_id, current_user, status_code=404,
 
-    if not exam or exam.group.teacher_id != current_user.id:
-
-        raise HTTPException(status_code=404, detail="Exam not found or not authorized")
+                              detail="Exam not found or not authorized")
 
     deleted_exam_id = exam.id
 
@@ -840,7 +880,7 @@ def update_student(
 
     # ── Ownership check: student must be in one of this teacher's groups ──────
 
-    teacher_groups = db.query(models.Group).filter(models.Group.teacher_id == current_user.id).all()
+    teacher_groups = _my_groups(db, current_user)
 
     teacher_group_ids = [g.id for g in teacher_groups]
 
@@ -910,7 +950,7 @@ def delete_student(
 
     # ── Ownership check: student must be in one of this teacher's groups ──────
 
-    teacher_groups = db.query(models.Group).filter(models.Group.teacher_id == current_user.id).all()
+    teacher_groups = _my_groups(db, current_user)
 
     teacher_group_ids = [g.id for g in teacher_groups]
 
@@ -990,7 +1030,7 @@ def view_student_profile(
 
 
 
-    teacher_groups = db.query(models.Group).filter(models.Group.teacher_id == current_user.id).all()
+    teacher_groups = _my_groups(db, current_user)
 
     teacher_group_ids = [g.id for g in teacher_groups] if teacher_groups else []
 
@@ -1183,7 +1223,7 @@ def view_student_profile(
 
 def view_group(group_id: int, request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    group = db.query(models.Group).filter(models.Group.id == group_id, models.Group.teacher_id == current_user.id).first()
+    group = _owned_group(db, group_id, current_user)
 
     if not group:
 
@@ -1201,7 +1241,7 @@ def add_member(group_id: int, student_email: str = Form(...), db: Session = Depe
 
     # Verify group ownership
 
-    group = db.query(models.Group).filter(models.Group.id == group_id, models.Group.teacher_id == current_user.id).first()
+    group = _owned_group(db, group_id, current_user)
 
     if group:
 
@@ -1275,9 +1315,7 @@ async def bulk_import_students(
     group. Nothing is deleted: an existing account is reused and an existing
     membership is left alone.
     """
-    group = db.query(models.Group).filter(
-        models.Group.id == group_id, models.Group.teacher_id == current_user.id
-    ).first()
+    group = _owned_group(db, group_id, current_user)
     if not group:
         raise HTTPException(status_code=403, detail="Not authorized or group not found")
 
@@ -1360,7 +1398,7 @@ async def bulk_import_students(
 
 def remove_member(group_id: int, member_id: int, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    group = db.query(models.Group).filter(models.Group.id == group_id, models.Group.teacher_id == current_user.id).first()
+    group = _owned_group(db, group_id, current_user)
 
     if not group:
 
@@ -1388,7 +1426,7 @@ def remove_member(group_id: int, member_id: int, db: Session = Depends(database.
 
 def exam_editor(request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    groups = db.query(models.Group).filter(models.Group.teacher_id == current_user.id).all()
+    groups = _my_groups(db, current_user)
 
     return templates.TemplateResponse(request=request, name="teacher/exam_editor.html", context={"groups": groups, "user": current_user})
 
@@ -1632,9 +1670,9 @@ def api_create_exam(exam_data: ExamCreateAPI, background_tasks: BackgroundTasks,
 
     # The exam is attached to a group: that group has to belong to this teacher,
     # or a teacher could plant an exam inside another organization's group.
-    group = db.query(models.Group).filter(models.Group.id == exam_data.group_id).first()
+    group = _owned_group(db, exam_data.group_id, current_user)
 
-    if not group or group.teacher_id != current_user.id or group.organization_id != current_user.organization_id:
+    if not group or group.organization_id != current_user.organization_id:
 
         raise HTTPException(status_code=403, detail="Not authorized for this group")
 
@@ -1772,9 +1810,9 @@ import json
 
 def view_submissions(exam_id: int, request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    exam = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
+    exam = _owned_exam(db, exam_id, current_user)
 
-    if not exam or exam.group.teacher_id != current_user.id:
+    if exam is None:
 
         return RedirectResponse(url="/teacher/dashboard", status_code=302)
 
@@ -1965,9 +2003,9 @@ def view_submissions(exam_id: int, request: Request, db: Session = Depends(datab
 
 def view_student_report(exam_id: int, student_id: int, request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    exam = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
+    exam = _owned_exam(db, exam_id, current_user)
 
-    if not exam or exam.group.teacher_id != current_user.id:
+    if exam is None:
 
         return RedirectResponse(url="/teacher/dashboard", status_code=302)
 
@@ -2079,9 +2117,10 @@ def view_student_flags(exam_id: int, student_id: int, request: Request, db: Sess
 
 
 
-    # Scoping check
-
-    is_owner = (exam.creator_id == current_user.id) or (exam.group and exam.group.teacher_id == current_user.id)
+    # Scoping check. This page is deliberately wider than _owned_exam: a teacher
+    # in the same organization may review a colleague's flags, which the other
+    # teacher pages do not allow.
+    is_owner = _owned_exam(db, exam_id, current_user, allow_creator=True) is not None
 
     same_org = current_user.organization_id and exam.organization_id and (current_user.organization_id == exam.organization_id)
 
@@ -2195,11 +2234,7 @@ from io import StringIO
 
 def export_csv(exam_id: int, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    exam = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
-
-    if not exam or exam.group.teacher_id != current_user.id:
-
-        raise HTTPException(status_code=403, detail="Not authorized")
+    exam = _require_owned_exam(db, exam_id, current_user, status_code=403, detail="Not authorized")
 
 
 
@@ -2237,11 +2272,7 @@ def export_csv(exam_id: int, db: Session = Depends(database.get_db), current_use
 
 def edit_exam_settings_page(exam_id: int, request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    exam = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
-
-    if not exam or exam.group.teacher_id != current_user.id:
-
-        raise HTTPException(status_code=403, detail="Not authorized")
+    exam = _require_owned_exam(db, exam_id, current_user, status_code=403, detail="Not authorized")
 
 
 
@@ -2302,11 +2333,7 @@ def api_edit_exam(
 
 ):
 
-    exam = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
-
-    if not exam or exam.group.teacher_id != current_user.id:
-
-        raise HTTPException(status_code=403, detail="Not authorized")
+    exam = _require_owned_exam(db, exam_id, current_user, status_code=403, detail="Not authorized")
 
 
 
@@ -2499,11 +2526,7 @@ def api_edit_exam(
 
 def monitor_exam_live(exam_id: int, request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    exam = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
-
-    if not exam or exam.group.teacher_id != current_user.id:
-
-        raise HTTPException(status_code=403, detail="Not authorized or Exam not found")
+    exam = _require_owned_exam(db, exam_id, current_user, status_code=403, detail="Not authorized or Exam not found")
 
 
 
@@ -2581,11 +2604,9 @@ def toggle_release_results_teacher(
 
     from modules.evaluation.service import EvaluationService
 
-    exam = db.query(models.Exam).filter_by(id=exam_id).first()
+    exam = _require_owned_exam(db, exam_id, current_user, status_code=403,
 
-    if not exam or (exam.creator_id != current_user.id and (exam.group and exam.group.teacher_id != current_user.id)):
-
-        raise HTTPException(status_code=403, detail="Not authorized")
+                              detail="Not authorized", allow_creator=True)
 
 
 
@@ -2627,7 +2648,7 @@ def view_announcements_page(
 
     # Fetch examiner's groups and exams
 
-    groups = db.query(models.Group).filter(models.Group.teacher_id == current_user.id).all()
+    groups = _my_groups(db, current_user)
 
     group_ids = [g.id for g in groups]
 
