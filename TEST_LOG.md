@@ -338,6 +338,36 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 14 - teacher audit hooks and admin import limits (C13-1, C13-2, C13-3 fixed)
+
+- **C13-1 fixed.** `routers/teacher_r.py` now records audit rows through one
+  helper (`_audit`) for: exam create (`teacher.exam.create`), exam delete
+  (`teacher.exam.delete`), cheat-flag review (`teacher.flag.review`, with the
+  decision in the metadata) and group bulk import (`teacher.group.bulk_import`,
+  with imported/already-members/failed counts). Each row carries the actor, the
+  organization, the entity id and, where the handler has a request, the client
+  IP. An audit failure is logged and swallowed so it can never break the action.
+  Verified on the real server: all three teacher actions that wrote nothing now
+  write exactly one row, and the three admin actions still write one.
+- **C13-2 fixed.** `POST /api/v1/admin/users/bulk-import` now enforces the same
+  5 MB cap as the question-bank import, rejects a filename that is not `.csv`,
+  rejects content that is not UTF-8, and reports a row with missing columns as a
+  row error instead of raising: the 6 MB body that returned 500 now returns 400
+  with a clear message. The root cause of the 500 was `row.get(...)` returning
+  `None` for a short row and the handler calling `.strip()` on it.
+- **C13-3 fixed.** A non-CSV filename is refused with 400 when a file is
+  uploaded.
+
+`testing/test_phase28_audit_and_uploads.py`: 8 regression tests (four audit
+coverage, four upload limits). Suites re-run green: phase 10, 18, 19.
+
+Still to do: group create/delete, add/remove member, student create/update/delete,
+exam edit and result release do not audit yet (the helper is in place, the calls
+are not), backup/restore, upgrade on a populated database, the timing edges, and
+the teacher-dashboard render cost.
+
+---
+
 ## Cycle 13 - audit-log completeness and upload validation
 
 Method: real server on PostgreSQL, one organization with a teacher, an org admin

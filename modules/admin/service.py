@@ -1314,23 +1314,39 @@ class AdminService:
 
         is_super = is_super_admin(current_user)
 
+        def cell(row, key):
+            # A row with fewer columns than the header yields None here, not "",
+            # and None.strip() used to turn one malformed row into a 500.
+            value = row.get(key)
+            return value.strip() if isinstance(value, str) else ""
+
         for row_idx, row in enumerate(reader, start=2):
             total_processed += 1
-            email = row.get("email", "").strip().lower()
-            name = row.get("name", "").strip()
-            role = row.get("role", "candidate").strip()
-            password = row.get("password", "").strip()
-            org_id_str = row.get("organization_id", "").strip()
+            email = cell(row, "email").lower()
+            name = cell(row, "name")
+            role = cell(row, "role") or "candidate"
+            password = cell(row, "password")
+            org_id_str = cell(row, "organization_id")
 
             # Validation
             if not email or "@" not in email:
                 failed += 1
-                errors.append({"row": row_idx, "email": email, "reason": "Invalid or missing email address."})
+                errors.append({"row": row_idx, "email": email[:120], "reason": "Invalid or missing email address."})
+                continue
+
+            if len(email) > 254:
+                failed += 1
+                errors.append({"row": row_idx, "email": email[:120], "reason": "Email address is longer than 254 characters."})
                 continue
 
             if not name:
                 failed += 1
                 errors.append({"row": row_idx, "email": email, "reason": "Missing user name."})
+                continue
+
+            if len(name) > 200:
+                failed += 1
+                errors.append({"row": row_idx, "email": email, "reason": "Name is longer than 200 characters."})
                 continue
 
             norm_role = normalize_role(role)

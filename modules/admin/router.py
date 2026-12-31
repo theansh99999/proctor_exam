@@ -39,6 +39,9 @@ from modules.admin.schemas import (
     BulkImportResult
 )
 
+# Upload guard for the bulk import endpoints (same cap as the question bank).
+MAX_CSV_BYTES = 5 * 1024 * 1024
+
 router = APIRouter(tags=["Platform Administration"])
 
 
@@ -492,8 +495,19 @@ async def bulk_import_users_endpoint(
     """Bulk import users via CSV file or raw CSV text."""
     content = ""
     if file:
+        # Same limits the question-bank import enforces: a real CSV, capped in
+        # size, decoded strictly enough to reject binary payloads with a 400.
+        filename = (file.filename or "").strip().lower()
+        if not filename.endswith(".csv"):
+            raise HTTPException(status_code=400, detail="Only .csv files are supported.")
         content_bytes = await file.read()
-        content = content_bytes.decode("utf-8", errors="replace")
+        if len(content_bytes) > MAX_CSV_BYTES:
+            raise HTTPException(status_code=400,
+                                detail=f"File size exceeds the maximum {MAX_CSV_BYTES // (1024 * 1024)} MB limit.")
+        try:
+            content = content_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise HTTPException(status_code=400, detail="Failed to decode the CSV as UTF-8.")
     elif csv_text:
         content = csv_text
     else:
@@ -508,6 +522,10 @@ async def bulk_import_users_endpoint(
 
     if not content.strip():
         raise HTTPException(status_code=400, detail="No CSV content provided.")
+
+    if len(content.encode("utf-8", errors="replace")) > MAX_CSV_BYTES:
+        raise HTTPException(status_code=400,
+                            detail=f"CSV content exceeds the maximum {MAX_CSV_BYTES // (1024 * 1024)} MB limit.")
 
     return AdminService.bulk_import_users_csv(
         db=db,

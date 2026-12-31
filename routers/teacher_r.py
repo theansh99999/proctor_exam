@@ -14,6 +14,36 @@ from core.rbac import normalize_role, PlatformRole
 
 router = APIRouter(prefix="/teacher", tags=["Teacher Dashboard"])
 
+def _audit(db, current_user, action, entity_type, entity_id=None, request=None, metadata=None):
+    """Record a teacher action in the audit log.
+
+    Teacher-side changes used to leave no trace at all while the admin API wrote
+    one row per change. Failures are swallowed: an audit write must never break
+    the action the teacher asked for.
+    """
+    try:
+        from modules.admin.service import AdminService
+        ip_address = None
+        if request is not None and getattr(request, "client", None):
+            ip_address = request.client.host
+        AdminService.log_audit(
+            db=db,
+            action=action,
+            entity_type=entity_type,
+            entity_id=str(entity_id) if entity_id is not None else None,
+            actor_id=current_user.id,
+            org_id=current_user.organization_id,
+            ip_address=ip_address,
+            metadata=metadata,
+        )
+    except Exception:
+        import logging
+        logging.getLogger("examproctor.audit").warning(
+            "Could not write audit entry %s for teacher %s", action, getattr(current_user, "id", None)
+        )
+
+
+
 
 
 # ── Helper Function for Score Calculation ──────────────────────────────────────
@@ -686,9 +716,17 @@ def delete_exam(exam_id: int, db: Session = Depends(database.get_db), current_us
 
         raise HTTPException(status_code=404, detail="Exam not found or not authorized")
 
+    deleted_exam_id = exam.id
+
+    deleted_exam_title = exam.title
+
     db.delete(exam)
 
     db.commit()
+
+    _audit(db, current_user, "teacher.exam.delete", "exam", deleted_exam_id,
+
+           metadata={"title": deleted_exam_title})
 
     return RedirectResponse(url="/teacher/dashboard", status_code=302)
 
@@ -1263,6 +1301,10 @@ async def bulk_import_students(
         db.commit()
         imported += 1
 
+    _audit(db, current_user, "teacher.group.bulk_import", "group", group_id,
+
+           metadata={"imported": imported, "already_members": already_members, "failed": len(errors)})
+
     return {
         "status": "completed",
         "imported": imported,
@@ -1661,6 +1703,12 @@ def api_create_exam(exam_data: ExamCreateAPI, background_tasks: BackgroundTasks,
         new_exam.duration_minutes,
 
     )
+
+
+
+    _audit(db, current_user, "teacher.exam.create", "exam", new_exam.id,
+
+           metadata={"title": new_exam.title, "group_id": new_exam.group_id})
 
 
 
@@ -2080,6 +2128,10 @@ async def review_student_flag_form(
     ProctoringService.review_event(db, flag.id, review_in, current_user)
 
 
+
+    _audit(db, current_user, "teacher.flag.review", "cheat_flag", flag.id, request=request,
+
+           metadata={"exam_id": exam_id, "student_id": flag.student_id, "decision": decision})
 
     return RedirectResponse(url=f"/teacher/exam/{exam_id}/student/{flag.student_id}/flags", status_code=303)
 
