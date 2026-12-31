@@ -1,0 +1,17 @@
+# Extra requirements for running the proctoring service on its own.
+# The service reuses the application's shared modules (models, auth, database),
+# so install the repository requirements.txt first and this file on top.
+fastapi>=0.110
+uvicorn>=0.27
+gunicorn>=21.2
+SQLAlchemy>=2.0
+psycopg2-binary>=2.9
+pydantic>=2.5
+python-jose>=3.3
+passlib>=1.7
+bcrypt>=4.0
+python-multipart>=0.0.9
+python-dotenv>=1.0
+redis>=5.0
+httpx>=0.27
+websockets>=12.0

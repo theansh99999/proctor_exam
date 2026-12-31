@@ -939,7 +939,7 @@ def view_assessment_instructions(
 
 
 
-    from modules.proctoring.service import ProctoringService
+    from services.proctoring.service import ProctoringMonitorService as ProctoringService
 
     policy = ProctoringService.get_or_create_policy(db, exam)
 
@@ -1505,7 +1505,7 @@ async def submit_exam(exam_id: int, request: Request, db: Session = Depends(data
 
     if exam and exam.group:
 
-        from ws_manager import manager
+        from services.proctoring.hub import publish_live_event
 
         teacher_id = exam.group.teacher_id
 
@@ -1515,7 +1515,7 @@ async def submit_exam(exam_id: int, request: Request, db: Session = Depends(data
 
         try:
 
-            await manager.send_personal_message({
+            await publish_live_event({
 
                 "type": "live_submission",
 

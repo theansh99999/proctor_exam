@@ -32,7 +32,8 @@ MIGRATION_STEPS = [
     ("phase_8_integrations", "migrations.migrate_phase8_integrations", "Phase 8: External Integrations (ServiceNow, Question Generator)"),
     ("phase_9_notifications", "migrations.migrate_phase9_notifications", "Phase 9: In-App & Email Notifications & Announcements"),
     ("phase_10_admin", "migrations.migrate_phase10_admin", "Phase 10: Platform & Org Administration, Audit Logs"),
-    ("phase_11_advanced", "migrations.migrate_phase11_advanced_assessments", "Phase 11: Blueprints, Templates, Adaptive Engine, Attempt Policies")
+    ("phase_11_advanced", "migrations.migrate_phase11_advanced_assessments", "Phase 11: Blueprints, Templates, Adaptive Engine, Attempt Policies"),
+    ("phase_12_proctoring_service", "migrations.migrate_phase12_proctoring_service", "Phase 12: Proctoring Service owned tables (sessions, events)")
 ]
 
 

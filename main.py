@@ -22,6 +22,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from limiter import limiter
 import models
+import services.proctoring.models  # noqa: F401  registers the proctoring-owned tables
 from database import engine
 from core.config import (
     ENVIRONMENT,
@@ -56,8 +57,23 @@ async def lifespan(app: FastAPI):
     cfg = get_sanitized_config()
     logger.info("[STARTUP] ExamProctor starting in '%s' environment.", cfg["environment"])
     logger.info("[STARTUP] Active DB: %s, Redis: %s", cfg["database_url"], cfg["redis_url"])
+    # Live proctoring events travel on the bus; starting it here subscribes this
+    # instance so a remote proctoring service can reach its teacher sockets.
+    try:
+        from services.proctoring.bus import get_bus
+        from services.proctoring.hub import get_hub
+        get_hub()
+        await get_bus().start()
+        logger.info("[STARTUP] Proctoring bus: %s", get_bus().health())
+    except Exception as exc:
+        logger.warning("[STARTUP_WARN] Could not start the proctoring bus: %s", exc)
     yield
     # Graceful shutdown
+    try:
+        from services.proctoring.bus import get_bus
+        await get_bus().close()
+    except Exception:
+        pass
     logger.info("[SHUTDOWN] ExamProctor shutting down gracefully.")
 
 
@@ -130,6 +146,24 @@ app.include_router(proctoring_router)
 app.include_router(evaluation_router)
 app.include_router(analytics_router, prefix="/api/v1/analytics")
 app.include_router(admin_router, prefix="/api/v1/admin")
+
+
+# ── Proctoring Service ────────────────────────────────────────────────────────
+# Embedded (default): the service runs in this process, mounted at /proctoring.
+# Remote: the service is deployed on its own and reached over HTTP instead.
+from services.proctoring import config as proctoring_config
+
+if proctoring_config.is_embedded():
+    from services.proctoring.app import create_proctoring_app
+
+    proctoring_app = create_proctoring_app()
+    # Share this app's dependency overrides so a test or a host that swaps the
+    # database session swaps it for the mounted service too.
+    proctoring_app.dependency_overrides = app.dependency_overrides
+    app.mount(proctoring_config.mount_path(), proctoring_app)
+    logger.info("[STARTUP] Proctoring service embedded at %s", proctoring_config.mount_path())
+else:
+    logger.info("[STARTUP] Proctoring service remote at %s", proctoring_config.base_url())
 
 
 @app.get("/")

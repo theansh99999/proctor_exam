@@ -34,7 +34,7 @@ import models
 
 from time_utils import utc_now, to_utc, to_utc_iso
 
-from ws_manager import manager
+from services.proctoring.hub import publish_live_event
 
 from modules.assessments.service import AssessmentService
 
@@ -674,7 +674,7 @@ class ProctoringService:
 
             try:
 
-                await manager.send_personal_message({
+                await publish_live_event({
 
                     "type": "cheat_alert",
 
