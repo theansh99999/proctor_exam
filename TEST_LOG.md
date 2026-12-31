@@ -2404,3 +2404,25 @@ connection, the single and batched paths carry the same words, and a full
 service-level batch of 12 notifications uses one connection and sends nothing on
 a re-run. Full suite 69/69 green except the staging module that needs its own
 Postgres.
+
+## Cycle 62 - announcements to a cohort
+
+The same class of problem as the result fan-out, on the announcement path.
+
+- **C62-1 (S2, fixed) an announcement went out one candidate at a time.**
+  `send_announcement` looked up each candidate, committed per candidate and sent
+  each email over its own SMTP connection. Measured against the local sink:
+  1,000 candidates took **48.6 s and 1,000 connections**, and announcing to the
+  10,250-member group in the load data **did not finish inside a two-minute
+  request** - the request the teacher is waiting on. It now dispatches in chunks
+  of 100 with the recipient, preference and idempotency lookups batched, one
+  flush for the notifications and one connection for the chunk's emails:
+  **1.4 s and 10 connections** for the same 1,000 candidates.
+  A candidate who turned announcements off is skipped, and a second delivery of
+  the same announcement sends nothing (the `announcement:<id>:<candidate>`
+  idempotency key does the work).
+
+Tests: `testing/test_phase54_announcement_batching.py`, 5 tests - one connection
+per chunk, an opt-out is skipped, a second delivery sends nothing, in-app only
+opens no connection, and the words match the single-recipient path. Full suite
+70/70 green except the staging module that needs its own Postgres.

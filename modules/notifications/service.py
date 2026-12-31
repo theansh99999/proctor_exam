@@ -377,6 +377,178 @@ class NotificationService:
     # =========================================================================
 
     @staticmethod
+    def send_bulk_announcement(
+        db: Session,
+        announcement: "models.Announcement",
+        candidate_ids,
+        channels,
+        organization_id,
+        chunk_size: int = 100,
+    ) -> Dict[str, int]:
+        """Deliver one announcement to many candidates, in chunks.
+
+        The one-by-one path looked up the recipient, their preferences and their
+        delivery log per candidate, committed per candidate and opened an SMTP
+        connection per email: an announcement to a 10,000-candidate group did
+        not finish inside a two-minute request. This does the same work with the
+        lookups batched, the notifications inserted in one flush per chunk and
+        the emails sent over one connection per chunk.
+        """
+        from modules.notifications.channels.email import EmailNotificationChannel
+        from modules.notifications.templates.renderer import render_event_content
+
+        notified = 0
+        skipped = 0
+        candidate_ids = [cid for cid in candidate_ids]
+        if not candidate_ids:
+            return {"notified": 0, "skipped": 0}
+
+        want_in_app = "in_app" in channels
+        want_email = "email" in channels
+        params = {
+            "title": announcement.title,
+            "content": announcement.content,
+            "action_url": "/dashboard",
+        }
+
+        for start in range(0, len(candidate_ids), chunk_size):
+            chunk = candidate_ids[start:start + chunk_size]
+            recipients = {
+                user.id: user
+                for user in db.query(models.User).filter(models.User.id.in_(chunk)).all()
+            }
+            prefs_by_user = {
+                pref.user_id: pref
+                for pref in db.query(models.NotificationPreference)
+                .filter(models.NotificationPreference.user_id.in_(chunk))
+                .all()
+            }
+            keys = {cid: f"announcement:{announcement.id}:{cid}" for cid in chunk}
+            already = {
+                log.idempotency_key
+                for log in db.query(models.NotificationDeliveryLog)
+                .filter(
+                    models.NotificationDeliveryLog.idempotency_key.in_(list(keys.values())),
+                    models.NotificationDeliveryLog.status == "delivered",
+                )
+                .all()
+            }
+
+            pending = []
+            for cid in chunk:
+                recipient = recipients.get(cid)
+                if recipient is None or keys[cid] in already:
+                    skipped += 1
+                    continue
+                prefs = prefs_by_user.get(cid)
+                if prefs is None:
+                    prefs = NotificationService.get_or_create_preferences(
+                        db, cid, recipient.organization_id
+                    )
+                    prefs_by_user[cid] = prefs
+                if not prefs.announcements_enabled:
+                    skipped += 1
+                    continue
+                deliver_in_app = want_in_app and prefs.in_app_enabled
+                deliver_email = want_email and prefs.email_enabled
+                if not deliver_in_app and not deliver_email:
+                    skipped += 1
+                    continue
+                title, message, html = render_event_content("announcement", recipient.name, params)
+                pending.append((cid, recipient, deliver_in_app, deliver_email, title, message, html, keys[cid]))
+
+            notifications = {}
+            for cid, recipient, deliver_in_app, deliver_email, title, message, html, idem_key in pending:
+                if not deliver_in_app:
+                    continue
+                notification = models.Notification(
+                    organization_id=organization_id,
+                    user_id=cid,
+                    category="announcement",
+                    event_type="announcement",
+                    title=title,
+                    message=message,
+                    action_url="/dashboard",
+                    notification_metadata=json.dumps({
+                        "category": "announcement",
+                        "event_type": "announcement",
+                        "announcement_id": announcement.id,
+                    }),
+                    delivery_status="sent",
+                    created_at=utc_now(),
+                )
+                db.add(notification)
+                notifications[cid] = notification
+            if notifications:
+                db.flush()
+
+            email_items = [
+                {
+                    "recipient_id": cid,
+                    "recipient_email": recipient.email,
+                    "recipient_name": recipient.name,
+                    "title": title,
+                    "message": message,
+                    "html_content": html,
+                    "action_url": "/dashboard",
+                }
+                for cid, recipient, deliver_in_app, deliver_email, title, message, html, idem_key in pending
+                if deliver_email
+            ]
+            email_results = EmailNotificationChannel().deliver_many(email_items) if email_items else {}
+
+            for cid, recipient, deliver_in_app, deliver_email, title, message, html, idem_key in pending:
+                notification = notifications.get(cid)
+                notification_id = notification.id if notification is not None else None
+                if deliver_in_app:
+                    db.add(models.NotificationDeliveryLog(
+                        notification_id=notification_id,
+                        announcement_id=announcement.id,
+                        organization_id=organization_id,
+                        recipient_id=cid,
+                        channel="in_app",
+                        event_type="announcement",
+                        idempotency_key=f"{idem_key}:in_app",
+                        status="delivered",
+                        created_at=utc_now(),
+                        delivered_at=utc_now(),
+                    ))
+                if deliver_email:
+                    email_result = email_results.get(cid)
+                    db.add(models.NotificationDeliveryLog(
+                        notification_id=notification_id,
+                        announcement_id=announcement.id,
+                        organization_id=organization_id,
+                        recipient_id=cid,
+                        channel="email",
+                        event_type="announcement",
+                        idempotency_key=f"{idem_key}:email",
+                        status="delivered" if email_result and email_result.success else "failed",
+                        error_message=email_result.error_message if email_result else None,
+                        created_at=utc_now(),
+                        delivered_at=utc_now() if email_result and email_result.success else None,
+                    ))
+                db.add(models.NotificationDeliveryLog(
+                    notification_id=notification_id,
+                    announcement_id=announcement.id,
+                    organization_id=organization_id,
+                    recipient_id=cid,
+                    channel="composite",
+                    event_type="announcement",
+                    idempotency_key=idem_key,
+                    status="delivered",
+                    created_at=utc_now(),
+                    delivered_at=utc_now(),
+                ))
+                notified += 1
+
+            db.commit()
+
+        return {"notified": notified, "skipped": skipped}
+
+
+
+    @staticmethod
     def send_bulk_evaluation_events(
         db: Session,
         event_type: str,
@@ -865,29 +1037,13 @@ class NotificationService:
             "action_url": "/dashboard"
         }
 
-        for cid in candidate_ids:
-            cand = db.query(models.User).filter_by(id=cid).first()
-            if not cand:
-                continue
-
-            title, msg, html = render_event_content("announcement", cand.name, params)
-            idem_key = f"announcement:{announcement.id}:{cid}"
-
-            NotificationService.send_notification(
-                db=db,
-                recipient_id=cid,
-                category="announcement",
-                event_type="announcement",
-                title=title,
-                message=msg,
-                organization_id=org_id,
-                channels=channel_list,
-                action_url="/dashboard",
-                html_content=html,
-                idempotency_key=idem_key,
-                announcement_id=announcement.id,
-                event_metadata={"announcement_id": announcement.id}
-            )
+        NotificationService.send_bulk_announcement(
+            db=db,
+            announcement=announcement,
+            candidate_ids=list(candidate_ids),
+            channels=channel_list,
+            organization_id=org_id,
+        )
 
         try:
             from modules.admin.service import AdminService
