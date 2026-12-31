@@ -218,6 +218,30 @@ def run_job(db, job: "models.BulkImportJob") -> "models.BulkImportJob":
     job.new_credentials = json.dumps(outcome.new_credentials[:2000])
     job.finished_at = utc_now()
     db.commit()
+
+    # The request wrote "queued"; the row that matters is the finished one, and
+    # it is written here because the worker, not the request, did the work.
+    try:
+        from modules.admin.service import AdminService
+
+        AdminService.log_audit(
+            db=db,
+            action="teacher.group.bulk_import.completed",
+            entity_type="group",
+            entity_id=str(group.id),
+            actor_id=teacher.id,
+            org_id=teacher.organization_id,
+            metadata={
+                "job_id": job.id,
+                "status": job.status,
+                "imported": job.imported,
+                "already_members": job.already_members,
+                "failed": job.failed,
+            },
+        )
+    except Exception:
+        # An audit write must never fail the import it describes.
+        pass
     return job
 
 STALE_RUNNING_MINUTES = 15

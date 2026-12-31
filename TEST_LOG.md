@@ -2247,3 +2247,8 @@ Hardening the job I added in cycle 55, before it can bite in a deployment.
 Tests: `testing/test_phase51_bulk_import_jobs.py` grows to 14 - a job is claimed
 by one worker only, an interrupted job is queued again and then completed, and a
 fresh running job is left alone.
+
+- **C56-3 (S3, fixed) a finished import left no audit trail.** The request wrote
+  "queued" and nothing recorded the outcome. The worker now writes
+  `teacher.group.bulk_import.completed` with the job id and the counts, and a
+  failure to write the audit row cannot fail the import.

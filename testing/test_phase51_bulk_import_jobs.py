@@ -150,6 +150,17 @@ class TestLargeFileBecomesAJob(BulkImportCase):
         self.assertEqual(status["status"], "failed")
         self.assertTrue(status["error_message"])
 
+    def test_a_finished_job_is_audited(self):
+        body = self._queued(INLINE_ROW_LIMIT + 1)
+        BackgroundWorker(check_interval_seconds=60).process_bulk_import_jobs(self.db)
+        rows = (
+            self.db.query(models.AuditLog)
+            .filter(models.AuditLog.action == "teacher.group.bulk_import.completed")
+            .all()
+        )
+        self.assertEqual(len(rows), 1, "the finished import must leave an audit row")
+        self.assertIn(str(body["job_id"]), rows[0].metadata_json or "{}")
+
     def test_another_teacher_cannot_read_the_job(self):
         body = self._queued()
         other = models.User(email="other-t@example.com", name="Other T", role="teacher",
