@@ -2140,3 +2140,37 @@ Measured at the 10k data volume with one candidate carrying 5,000 events.
 
 Tests: `testing/test_phase46_pagination.py` gains two cases for the review page
 (one page of events, real total in the badge, paging moves through the history).
+
+## Cycle 53 - bulk import at volume: found, measured, not yet fixed
+
+Imported cohorts through the real endpoint (`POST /teacher/api/group/{id}/bulk_import`)
+against the 10k dataset:
+
+| rows | wall time | per row |
+| --- | --- | --- |
+| 50 | 10.4 s | 209 ms |
+| 200 | 41.7 s | 208 ms |
+
+- **C53-1 (S2, open - needs a decision) a bulk import costs ~209 ms per row,
+  almost all of it bcrypt.** Measured directly: one `get_password_hash` call is
+  203 ms on this box (cost 12), and the whole row costs 209 ms, so the database
+  work is ~6 ms of it. The scaling is linear: a 2,000-candidate cohort is about
+  7 minutes inside one HTTP request and a 10,000-row file about 35 minutes, with
+  no progress and a likely proxy timeout while rows are still being created.
+  Each imported student gets their own generated password, which is the right
+  security call (cycle 40 replaced the shared default), so the fix is not to
+  stop hashing.
+  Options, in the order I would try them:
+  1. Hash the generated passwords in a thread pool (bcrypt releases the GIL):
+     roughly the core count faster on a real server, no security change. On this
+     single-core box it would show no gain, which is why I have not measured a
+     win from it.
+  2. Run the import as a background job with a progress endpoint and a result
+     the teacher can come back to, so a large cohort does not hold a request
+     open. This is the product fix; it is a feature, not a patch.
+  3. Only if those are not enough: hash *generated* high-entropy passwords at a
+     lower bcrypt cost than user-chosen ones. That is a security parameter
+     change and belongs to Ansh, not to me.
+- Not changed in code. The endpoint is correct for the sizes a teacher usually
+  imports (50 rows: 10 s) and I did not want to restructure a security-relevant
+  path without the decision above.
