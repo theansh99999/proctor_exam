@@ -17,6 +17,7 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any, Tuple
 
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.exc import IntegrityError
 
 from fastapi import HTTPException
 
@@ -750,7 +751,43 @@ class EvaluationService:
 
             )
 
-            db.add(res)
+            # Two concurrent evaluations of the same attempt would both see no
+            # result and both insert. Keep one, and reuse it if the insert loses.
+            try:
+
+                with db.begin_nested():
+
+                    db.add(res)
+
+                    db.flush()
+
+            except IntegrityError:
+
+                res = db.query(models.ExamResult).filter_by(exam_session_id=exam_session.id).first()
+
+                if res is None:
+
+                    raise
+
+                res.total_marks = total_max_marks
+
+                res.marks_obtained = marks_obtained
+
+                res.percentage = percentage
+
+                res.pass_fail_status = pass_fail_status
+
+                res.correct_count = correct_count
+
+                res.incorrect_count = incorrect_count
+
+                res.unanswered_count = unanswered_count
+
+                res.manual_grading_status = manual_status
+
+                res.section_scores = json.dumps(section_results_list)
+
+                res.evaluated_at = now
 
         else:
 

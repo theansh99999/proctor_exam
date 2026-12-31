@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Request, Depends, HTTPException, status, Form
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.exc import IntegrityError
 from fastapi.concurrency import run_in_threadpool
 import models, database, auth
 from datetime import datetime, timezone, timedelta
@@ -1439,7 +1440,10 @@ async def submit_exam(exam_id: int, request: Request, db: Session = Depends(data
 
         else:
 
-            sub_in = models.Submission(
+            # Two submits can arrive together (double click, retry after a slow
+            # response). The unique constraint on (exam_id, student_id) lets one
+            # through; the other must not become a 500, it should reuse the row.
+            candidate_sub = models.Submission(
 
                 exam_id=exam_id,
 
@@ -1451,9 +1455,33 @@ async def submit_exam(exam_id: int, request: Request, db: Session = Depends(data
 
             )
 
-            db.add(sub_in)
+            try:
 
-            db.flush()
+                with db.begin_nested():
+
+                    db.add(candidate_sub)
+
+                    db.flush()
+
+                sub_in = candidate_sub
+
+            except IntegrityError:
+
+                sub_in = db.query(models.Submission).filter_by(
+
+                    exam_id=exam_id, student_id=current_user.id
+
+                ).first()
+
+                if sub_in is None:
+
+                    raise
+
+                sub_in.score = total_score
+
+                sub_in.submitted_at = now
+
+                db.query(models.StudentAnswer).filter(models.StudentAnswer.submission_id == sub_in.id).delete()
 
 
 

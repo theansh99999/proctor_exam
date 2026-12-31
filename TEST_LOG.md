@@ -147,6 +147,24 @@ session and were not verified.
 Nothing was changed in this cycle. The concurrency case needs the real-server
 harness from the capacity run, not the in-process client.
 
+## Cycle 6 - concurrent submit on a real server
+
+| # | Sev | Case | Expected | Actual | Status |
+|---|-----|------|----------|--------|--------|
+| 6.1 | **S1** | Five simultaneous submits for one candidate (double click, or a retry after a slow response), real server on PostgreSQL | One submission, no server error | One 302 and four 500s: the losing inserts hit the unique constraint and became unhandled IntegrityError | Fixed |
+| 6.2 | **S1** | Two concurrent evaluations of the same attempt | One result | Second insert on exam_results raised the same way | Fixed |
+
+Root cause: both writes checked "does a row exist" and then inserted, so two
+requests in flight at once both passed the check. Fix: the insert runs inside a
+savepoint, and an IntegrityError means another request won the race, so the row
+is fetched and updated instead of failing. Verified on the real server after the
+fix: five concurrent submits return five 302s and exactly one submission.
+
+Regression tests: `test_phase23_concurrent_submit` covers the repeat-submit path
+and double evaluation deterministically. True concurrency is verified by the
+PostgreSQL harness above rather than the in-process client, which shares one
+SQLite connection and cannot reproduce the race.
+
 ### Not covered yet in this cycle
 Password reset, session expiry mid-exam, XSS in free-text answers, huge uploads,
 unicode and emoji in names, mobile layout, accessibility, observability, setup
