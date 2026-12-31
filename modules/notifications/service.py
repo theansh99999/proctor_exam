@@ -9,7 +9,7 @@ from typing import Optional, List, Dict, Any, Set, Tuple
 from datetime import datetime
 import uuid
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, func, and_, or_
+from sqlalchemy import desc, or_
 from fastapi import HTTPException, status
 
 import models

@@ -14,7 +14,7 @@ from sqlalchemy import or_, desc, asc
 from fastapi import HTTPException, status
 from typing import List, Optional, Dict, Any, Set, Tuple
 import json
-from datetime import datetime
+
 
 import models
 from modules.assessments.schemas import (

@@ -565,7 +565,7 @@ def update_platform_config_endpoint(
         elif isinstance(val, float): v_type = "float"
         elif isinstance(val, (dict, list)): v_type = "json"
 
-        item = AdminService.set_platform_config(
+        AdminService.set_platform_config(
             db=db,
             key=key,
             value=val,

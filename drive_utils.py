@@ -155,7 +155,7 @@ def upload_file(file_path: str, file_name: str, folder_id: str = None) -> str:
 
         # Make public
         _make_public(service, file_id)
-        logger.info(f"[DriveUpload] File made public.")
+        logger.info("[DriveUpload] File made public.")
 
         # Return shareable link
         public_link = f"https://drive.google.com/file/d/{file_id}/view?usp=sharing"

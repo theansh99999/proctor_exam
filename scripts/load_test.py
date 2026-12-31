@@ -103,7 +103,7 @@ def main():
     ]
 
     print("=" * 80)
-    print(f"EXAMPROCTOR PERFORMANCE & LOAD TEST BENCHMARK")
+    print("EXAMPROCTOR PERFORMANCE & LOAD TEST BENCHMARK")
     print(f"Concurrency: {args.concurrency} workers | Requests per target: {args.requests}")
     print("=" * 80)
 

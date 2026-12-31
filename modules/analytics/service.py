@@ -14,7 +14,7 @@ import csv
 import io
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any, Tuple
-from sqlalchemy import func, distinct, case, asc
+from sqlalchemy import func, distinct, case
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 

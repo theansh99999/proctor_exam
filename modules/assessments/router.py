@@ -9,7 +9,7 @@ API v1 endpoints for Assessment Management:
 """
 from fastapi import APIRouter, Depends, status, Query, HTTPException
 from sqlalchemy.orm import Session
-from typing import List, Optional
+from typing import Optional
 from pydantic import BaseModel
 import database, auth, models
 from modules.assessments.schemas import (
@@ -424,7 +424,7 @@ def map_assessment_questions(
     result = QuestionBankService.map_questions_to_assessment(db, assessment_id, payload, current_user)
     return success_response(
         data=result.model_dump(),
-        message=f"Mapped questions to assessment successfully."
+        message="Mapped questions to assessment successfully."
     )
 
 @router.get("/{assessment_id}/questions", status_code=status.HTTP_200_OK)

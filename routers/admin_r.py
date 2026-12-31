@@ -3,7 +3,7 @@ routers/admin_r.py
 ------------------
 HTML UI Routes for Phase 10: Platform Administration & System Configuration.
 """
-from fastapi import APIRouter, Request, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Request, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from typing import Optional

@@ -11,10 +11,10 @@ Service and validation logic for assessment sections:
 from typing import List, Dict, Any, Optional
 import json
 from sqlalchemy.orm import Session
-from fastapi import  status
+
 
 import models
-from time_utils import  to_utc
+
 
 
 class SectionService:

@@ -129,6 +129,10 @@
     ws.onmessage = function(event) {
         const data = JSON.parse(event.data);
 
+        if (data.type === 'subscribed') {
+            return;   // connection acknowledged; not an alert
+        }
+
         if (data.type === 'live_submission' && data.exam_id === examId) {
             // Update Totals
             const totalSubsEl = document.getElementById(`live_total_subs`);

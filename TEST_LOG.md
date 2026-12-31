@@ -1368,3 +1368,37 @@ Suites re-run green after the change: `test_phase34_websocket_split` (11),
    connecting to the service directly. Relay keeps every existing URL working and
    needs no CORS or second hostname; the cost is one extra hop per message
    (~10 ms measured) and the monolith must be able to reach the service's socket.
+
+## Cycle 38 - the socket ack, and the cleanup backlog
+
+- **C38-1 (S3, fixed) the socket now says when it is subscribed.** The hub sends
+  `{"type": "subscribed", "teacher_id": N}` as the first frame after a teacher
+  socket is registered, so a page can tell the difference between "connected" and
+  "connected and receiving" - the window that silently dropped events is now
+  observable. Both teacher pages ignore that frame explicitly. That guard was not
+  cosmetic: their `onmessage` treats every non-`live_submission` frame as a cheat
+  alert, so the ack would have rendered as `⚠️ undefined triggered a violation`
+  on every page load. Verified on two real processes: 5 acks for 5 sockets, then
+  12 of 12 and 8 of 8 alerts delivered, reconnect 4 of 4.
+- **Cleanup, batch 1 - the small classes, cleared.** 11 pointless `global`
+  statements removed from `core/cache.py` and `core/maintenance.py` (name by name,
+  not line by line: a blanket removal makes the neighbouring assignment a local
+  and turns the cache into an `UnboundLocalError` - caught and reverted during the
+  work), 3 f-strings without placeholders, 7 unused locals (keeping every call
+  whose return value was unused: the ownership check in the teacher CSV export,
+  the `pg_dump`/`pg_restore` subprocess runs, the config write), 2 redundant
+  imports. Suites re-run green: question bank (8), results export (4),
+  assessments (8), admin (16), evaluation (11), notifications (15).
+- **Cleanup, batch 2 - 118 unused names across 67 import lines.** 29 files
+  rewritten to drop only the unused names, leaving the live ones on the same line
+  (`from x import a, b` -> `from x import b`). Re-export surfaces were deliberately
+  left alone: `models.py`, every package `__init__.py` and the multi-line
+  parenthesised imports are untouched, because a name imported for other modules
+  to re-export looks unused to a linter. Gate after the change: every modified
+  file compiles, `import` of every module in the tree succeeds with 0 failures,
+  and no undefined name or redefinition is reported.
+- **Left, and why:** the 4 `status` "redefinitions" are function parameters and
+  locals that shadow `fastapi.status` (`admin_r.py` query params, the integration
+  service, one local in `student_r.py`). Renaming the query parameter changes a
+  public API, and the local shadow is harmless, so they stay; a linter report is
+  not worth an API break.

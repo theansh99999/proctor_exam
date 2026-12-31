@@ -58,7 +58,7 @@ _init_redis()
 
 def cache_get(key: str) -> Optional[Any]:
     """Retrieve value from Redis or in-memory fallback cache."""
-    global _redis_available, _redis_client
+    global _redis_available
     if _redis_available and _redis_client:
         try:
             val = _redis_client.get(key)
@@ -83,7 +83,7 @@ def cache_get(key: str) -> Optional[Any]:
 
 def cache_set(key: str, value: Any, ttl_seconds: int = 300) -> bool:
     """Store value in Redis or in-memory fallback cache with TTL."""
-    global _redis_available, _redis_client
+    global _redis_available
     serialized = json.dumps(value, default=str)
 
     if _redis_available and _redis_client:
@@ -103,7 +103,7 @@ def cache_set(key: str, value: Any, ttl_seconds: int = 300) -> bool:
 
 def cache_delete(key: str) -> bool:
     """Delete a key from Redis and in-memory cache."""
-    global _redis_available, _redis_client
+
     if _redis_available and _redis_client:
         try:
             _redis_client.delete(key)
@@ -117,7 +117,7 @@ def cache_delete(key: str) -> bool:
 
 def cache_delete_pattern(pattern: str) -> int:
     """Invalidate all keys matching a prefix or wildcard pattern (e.g. 'analytics:*')."""
-    global _redis_available, _redis_client
+
     deleted = 0
     if _redis_available and _redis_client:
         try:
@@ -138,7 +138,7 @@ def cache_delete_pattern(pattern: str) -> int:
 
 def check_redis_health() -> dict:
     """Check connectivity to Redis without leaking credentials."""
-    global _redis_client, _redis_available, _last_reconnect_attempt
+
     # Throttled reconnection attempt: at most once every 15 seconds when offline
     if not _redis_available and (time.time() - _last_reconnect_attempt > 15.0):
         _init_redis()

@@ -12,7 +12,7 @@ Preserves strict separation between academic performance and proctoring metrics.
 
 import json
 
-from datetime import datetime
+
 
 from typing import Optional, List, Dict, Any, Tuple
 

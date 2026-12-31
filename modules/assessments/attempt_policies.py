@@ -8,11 +8,11 @@ Service and logic for advanced attempt policies:
 - Multi-attempt score aggregation (best, latest, first, average)
 - Interrupted attempt restoration
 """
-from typing import Dict, Any, Optional
-from datetime import datetime
+from typing import Dict, Any
+
 import json
 from sqlalchemy.orm import Session
-from fastapi import  status
+
 
 import models
 from time_utils import utc_now, to_utc

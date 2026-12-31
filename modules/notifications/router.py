@@ -4,7 +4,7 @@ modules/notifications/router.py
 FastAPI router for Notification Center & Communication APIs under /api/v1/notifications/.
 """
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 import models

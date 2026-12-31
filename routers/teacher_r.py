@@ -4,7 +4,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 from typing import Optional
 import models, database, auth, email_service
-from datetime import datetime
+
 from time_utils import utc_now, to_utc
 from core.templates import templates
 from modules.assessments.service import AssessmentService
@@ -2287,7 +2287,7 @@ from io import StringIO
 
 def export_csv(exam_id: int, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
-    exam = _require_owned_exam(db, exam_id, current_user, status_code=403, detail="Not authorized")
+    _require_owned_exam(db, exam_id, current_user, status_code=403, detail="Not authorized")
 
 
 

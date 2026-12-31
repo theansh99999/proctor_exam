@@ -81,7 +81,7 @@ def restore_backup(backup_file: str, db_url: str, confirm_production: bool = Fal
     ]
 
     try:
-        res = subprocess.run(cmd, env=env, check=True, capture_output=True, text=True)
+        subprocess.run(cmd, env=env, check=True, capture_output=True, text=True)
         print(f"[SUCCESS] Database '{db_name}' restored successfully from {backup_file}.")
     except subprocess.CalledProcessError as e:
         print(f"[FATAL] psql restore failed: {e.stderr}")

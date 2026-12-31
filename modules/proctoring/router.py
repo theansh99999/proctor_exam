@@ -9,7 +9,7 @@ FastAPI endpoints for:
 """
 import json
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 import database, models, auth

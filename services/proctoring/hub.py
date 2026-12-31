@@ -142,6 +142,13 @@ async def serve_teacher_socket(websocket: WebSocket, teacher_id: int) -> None:
     from ws_manager import manager
 
     await manager.connect(websocket, teacher_id)
+    # Tell the page it is subscribed. Until this frame the socket exists but is
+    # not registered, so an event published in that window is lost; a client can
+    # now wait for it, and any page that switches on message type must ignore it.
+    try:
+        await websocket.send_json({"type": "subscribed", "teacher_id": int(teacher_id)})
+    except Exception:  # pragma: no cover - the browser may already be gone
+        pass
     try:
         while True:
             await websocket.receive_text()  # keep-alive; events are pushed

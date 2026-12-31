@@ -14,7 +14,7 @@ import csv
 import io
 import secrets
 import string
-from datetime import datetime, timezone
+
 from typing import Optional, List, Dict, Any, Tuple
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, desc, asc, or_, and_
@@ -1467,7 +1467,6 @@ class AdminService:
         Never allow disabling auth, authz, or tenant isolation.
         """
         k_lower = key.lower().strip()
-        val_str = str(value).lower().strip()
 
         # Security check: forbidden overrides
         forbidden_keys = [

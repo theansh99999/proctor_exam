@@ -32,7 +32,6 @@ def upgrade(db=None) -> dict:
     try:
         bind = db.get_bind()
         inspector = inspect(bind)
-        is_postgres = (bind.dialect.name == "postgresql")
         existing_tables = inspector.get_table_names()
 
         tables_created = []

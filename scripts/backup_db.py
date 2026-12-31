@@ -110,7 +110,7 @@ def create_backup(db_url: str, output_dir: str, retention_days: int = 7) -> str:
     ]
 
     try:
-        res = subprocess.run(cmd, env=env, check=True, capture_output=True, text=True)
+        subprocess.run(cmd, env=env, check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as e:
         print(f"[FATAL] pg_dump failed: {e.stderr}")
         raise

@@ -6,7 +6,7 @@ for the central reusable Question Bank.
 """
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc, asc
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 from typing import List, Optional, Dict, Any, Tuple
 import json
 import csv
@@ -357,9 +357,6 @@ class QuestionBankService:
             if q_type not in SUPPORTED_QUESTION_TYPES:
                 errors.append(ImportRowError(row_number=idx, question_text=text[:50], error=f"Invalid question_type '{q_type}'."))
                 continue
-
-            subject = (item.get("subject") or "General").strip()
-            topic = (item.get("topic") or "General").strip()
 
             options = item.get("options", [])
             correct_count = sum(1 for o in options if o.get("is_correct"))

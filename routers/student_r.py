@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Request, Depends, HTTPException, status
+from fastapi import APIRouter, Request, Depends, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.exc import IntegrityError
@@ -266,7 +266,7 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
 
     import json
 
-    from collections import defaultdict
+
 
 
 
@@ -1214,7 +1214,6 @@ def take_exam(exam_id: int, request: Request, db: Session = Depends(database.get
 
         print(f"Error in take_exam: {str(e)}")
 
-        import traceback
 
         traceback.print_exc()
 
@@ -1771,7 +1770,6 @@ async def submit_practice(exam_id: int, request: Request, db: Session = Depends(
 
 from pydantic import BaseModel
 
-from typing import Optional, List, Dict, Any
 
 
 
@@ -2418,7 +2416,7 @@ async def log_cheat_flag(
     current_user: models.User = Depends(auth.require_student_api)
 ):
 
-    from modules.proctoring.service import ProctoringService
+
 
     from modules.proctoring.schemas import ProctoringEventIngest
 

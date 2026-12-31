@@ -10,7 +10,7 @@ Centralized, ordered database migration runner for ExamProctor:
 import sys
 import os
 import argparse
-from datetime import datetime
+
 from sqlalchemy import create_engine, text, inspect
 
 # Add project root to sys.path
@@ -55,7 +55,6 @@ def get_applied_migrations(conn):
 
 
 def show_status(engine):
-    inspector = inspect(engine)
     print("=" * 70)
     print(f"DATABASE MIGRATION STATUS (Target: {engine.url.render_as_string(hide_password=True)})")
     print("=" * 70)

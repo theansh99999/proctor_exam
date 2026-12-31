@@ -33,7 +33,7 @@ CACHE_TTL_SECONDS = 5.0
 
 def invalidate_maintenance_cache():
     """Immediately invalidate the maintenance mode memory cache."""
-    global _maintenance_cache
+
     _maintenance_cache["value"] = None
     _maintenance_cache["expires_at"] = 0.0
 
@@ -43,7 +43,7 @@ def is_maintenance_mode(db: Optional[Session] = None) -> bool:
     Check if maintenance mode is enabled in the database platform_configs table.
     Uses a 5-second in-memory cache to prevent database load spikes.
     """
-    global _maintenance_cache
+
     now = time.time()
     if _maintenance_cache["value"] is not None and now < _maintenance_cache["expires_at"]:
         return _maintenance_cache["value"]

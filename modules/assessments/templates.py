@@ -13,7 +13,7 @@ from datetime import datetime
 import json
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 
 import models
 from core.rbac import (
@@ -464,7 +464,7 @@ class TemplateService:
                     )
                     db.add(sec)
                 db.commit()
-            except Exception as e:
+            except Exception:
                 # Sections parsing error shouldn't abort exam creation, but log/save
                 pass
 

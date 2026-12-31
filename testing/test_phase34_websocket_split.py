@@ -157,6 +157,30 @@ class TestMonolithRoutesUseTheServiceClient(_SeededCase):
         self.assertIn("webcam_required", body["policy"])
 
 
+class TestSocketAcknowledgesSubscription(_SeededCase):
+    """The socket says when it is registered, so a page knows the window is over."""
+
+    def setUp(self):
+        super().setUp()
+        self._mode = os.environ.get("PROCTORING_MODE")
+        os.environ["PROCTORING_MODE"] = "embedded"
+
+    def tearDown(self):
+        if self._mode is None:
+            os.environ.pop("PROCTORING_MODE", None)
+        else:
+            os.environ["PROCTORING_MODE"] = self._mode
+        super().tearDown()
+
+    def test_first_frame_is_the_subscribed_ack(self):
+        with self.client.websocket_connect(
+            f"/ws/teacher/{self.examiner.id}?token={self.examiner_token}"
+        ) as ws:
+            frame = ws.receive_json()
+        self.assertEqual(frame["type"], "subscribed")
+        self.assertEqual(frame["teacher_id"], self.examiner.id)
+
+
 class TestRemoteClientLiveStatus(unittest.TestCase):
     def setUp(self):
         reset_proctoring_client()
