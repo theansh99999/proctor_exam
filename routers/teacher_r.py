@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Request, Depends, Form, BackgroundTasks, HTTPException
+from fastapi import APIRouter, Request, Depends, Form, File, UploadFile, BackgroundTasks, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from sqlalchemy.orm import Session, joinedload
 from typing import Optional
@@ -9,6 +9,7 @@ from core.templates import templates
 from modules.assessments.service import AssessmentService
 from modules.assessments.schemas import AssessmentOut
 from modules.questions.service import QuestionBankService
+from core.rbac import normalize_role, PlatformRole
 
 router = APIRouter(prefix="/teacher", tags=["Teacher Dashboard"])
 
@@ -1120,6 +1121,92 @@ def add_member(group_id: int, student_email: str = Form(...), db: Session = Depe
 
     return RedirectResponse(url=f"/teacher/group/{group_id}", status_code=302)
 
+
+
+@router.post("/api/group/{group_id}/bulk_import")
+
+async def bulk_import_students(
+    group_id: int,
+    csv_text: str = Form(""),
+    file: UploadFile | None = File(None),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_teacher)
+):
+    """
+    Import many students into one group from CSV.
+
+    Expected headers: email, name (optional), password (optional). Rows without a
+    name get one derived from the email; rows without a password get the same
+    default the single-student form uses. Every imported student is added to the
+    group. Nothing is deleted: an existing account is reused and an existing
+    membership is left alone.
+    """
+    group = db.query(models.Group).filter(
+        models.Group.id == group_id, models.Group.teacher_id == current_user.id
+    ).first()
+    if not group:
+        raise HTTPException(status_code=403, detail="Not authorized or group not found")
+
+    content = (csv_text or "").strip()
+    if not content and file is not None:
+        raw = await file.read()
+        content = raw.decode("utf-8", errors="ignore").strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="Paste CSV rows or choose a CSV file.")
+
+    import csv as _csv
+    import io as _io
+
+    reader = _csv.DictReader(_io.StringIO(content))
+    if not reader.fieldnames or "email" not in [f.strip().lower() for f in reader.fieldnames]:
+        raise HTTPException(status_code=400, detail="The first row must be a header row including 'email'.")
+
+    imported = 0
+    already_members = 0
+    errors = []
+
+    for row_number, row in enumerate(reader, start=2):
+        normalised = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+        email = normalised.get("email", "").lower()
+        if not email or "@" not in email:
+            errors.append({"row": row_number, "email": email, "reason": "Invalid or missing email address."})
+            continue
+
+        student = db.query(models.User).filter(models.User.email == email).first()
+        if student is None:
+            student = models.User(
+                email=email,
+                name=normalised.get("name") or email.split("@")[0].capitalize(),
+                role="student",
+                organization_id=current_user.organization_id,
+                password_hash=auth.get_password_hash(normalised.get("password") or "Student@123"),
+            )
+            db.add(student)
+            db.commit()
+            db.refresh(student)
+        elif normalize_role(student.role) != PlatformRole.CANDIDATE:
+            errors.append({"row": row_number, "email": email, "reason": "That email belongs to a non-student account."})
+            continue
+
+        existing = db.query(models.GroupMember).filter(
+            models.GroupMember.group_id == group_id,
+            ((models.GroupMember.student_id == student.id) | (models.GroupMember.student_email == email)),
+        ).first()
+        if existing:
+            already_members += 1
+            continue
+
+        db.add(models.GroupMember(group_id=group_id, student_id=student.id, student_email=email))
+        db.commit()
+        imported += 1
+
+    return {
+        "status": "completed",
+        "imported": imported,
+        "already_members": already_members,
+        "failed": len(errors),
+        "errors": errors,
+    }
 
 
 @router.post("/group/{group_id}/member/{member_id}/delete")
