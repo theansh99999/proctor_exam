@@ -1066,9 +1066,15 @@
 
 {% block scripts %}
 
-<script type="module">
+<!-- Classic script, not a module: the page's buttons call these functions from
+     inline onclick handlers, which resolve against the global scope. It must also
+     never depend on a CDN at load time - a blocked or slow jsDelivr used to leave
+     the whole page inert: no timer, no autosave, no submit. The face detector is
+     imported on demand inside initializeVision() instead. -->
+<script>
 
-    import { FaceDetector, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0";
+    let FaceDetector = null;
+    let FilesetResolver = null;
 
 
 
@@ -1123,9 +1129,37 @@
 
     // AI Initialization
 
+    async function loadFaceDetectionLib() {
+
+        if (FaceDetector && FilesetResolver) return true;
+
+        try {
+
+            const lib = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0");
+
+            FaceDetector = lib.FaceDetector;
+
+            FilesetResolver = lib.FilesetResolver;
+
+            return true;
+
+        } catch (e) {
+
+            console.warn("Face detection library unavailable; continuing without it.", e);
+
+            return false;
+
+        }
+
+    }
+
+
+
     async function initializeVision() {
 
         try {
+
+            if (!(await loadFaceDetectionLib())) return;
 
             const vision = await FilesetResolver.forVisionTasks(
 
@@ -2051,81 +2085,129 @@
 
 
 
-    async function saveAnswerToServer(payload, retries = 3) {
+    // Answers that have not reached the server yet, keyed by question id. They are
+    // retried on reconnect and on a timer, and they survive a reload through
+    // localStorage, so an answer typed while the network was down is not lost.
+    const PENDING_KEY = 'exam-pending-answers-{{ exam.id }}';
+    const pendingAnswers = new Map();
 
-        activeAutosaves++;
-
-        updateAutosaveUI();
-
-
-
-        for (let attempt = 1; attempt <= retries; attempt++) {
-
-            try {
-
-                const res = await fetch(`/student/api/exam/{{ exam.id }}/save_question_answer`, {
-
-                    method: 'POST',
-
-                    headers: { 'Content-Type': 'application/json' },
-
-                    body: JSON.stringify(payload)
-
-                });
-
-                if (res.ok) {
-
-                    const data = await res.json();
-
-                    activeAutosaves = Math.max(0, activeAutosaves - 1);
-
-                    updateAutosaveUI();
-
-                    return data;
-
-                } else if (res.status === 400) {
-
-                    const err = await res.json();
-
-                    console.warn('Answer rejected by server:', err.detail);
-
-                    lockQuestionById(payload.question_id);
-
-                    activeAutosaves = Math.max(0, activeAutosaves - 1);
-
-                    updateAutosaveUI();
-
-                    return null;
-
-                }
-
-            } catch (netErr) {
-
-                console.warn(`Auto-save retry ${attempt}/${retries} failed:`, netErr);
-
-                if (attempt < retries) {
-
-                    await new Promise(r => setTimeout(r, 1000));
-
-                }
-
+    function loadPendingAnswers() {
+        try {
+            const raw = window.localStorage.getItem(PENDING_KEY);
+            if (!raw) return;
+            for (const payload of JSON.parse(raw)) {
+                pendingAnswers.set(String(payload.question_id), payload);
             }
-
+        } catch (e) {
+            console.warn('Could not read queued answers', e);
         }
-
-        activeAutosaves = Math.max(0, activeAutosaves - 1);
-
-        if (autosaveEl) {
-
-            autosaveEl.className = 'text-danger fw-bold';
-
-            autosaveEl.innerText = '⚠️ Offline (Will Retry)';
-
-        }
-
     }
 
+    function persistPendingAnswers() {
+        try {
+            if (pendingAnswers.size === 0) {
+                window.localStorage.removeItem(PENDING_KEY);
+            } else {
+                window.localStorage.setItem(PENDING_KEY, JSON.stringify(Array.from(pendingAnswers.values())));
+            }
+        } catch (e) {
+            console.warn('Could not queue answers locally', e);
+        }
+    }
 
+    function setAutosaveState(kind) {
+        if (!autosaveEl) return;
+        if (kind === 'saving') {
+            autosaveEl.className = 'text-warning fw-bold';
+            autosaveEl.innerText = '⏳ Saving...';
+        } else if (kind === 'pending') {
+            autosaveEl.className = 'text-danger fw-bold';
+            autosaveEl.innerText = '⚠️ Not saved - will retry';
+        } else {
+            autosaveEl.className = 'text-success fw-bold';
+            autosaveEl.innerText = '✓ Synced to Server';
+        }
+    }
+
+    async function pushAnswer(payload) {
+        const res = await fetch(`/student/api/exam/{{ exam.id }}/save_question_answer`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+            return { ok: true, data: await res.json() };
+        }
+        if (res.status === 400) {
+            const err = await res.json().catch(() => ({}));
+            console.warn('Answer rejected by server:', err.detail);
+            return { ok: false, rejected: true, detail: err.detail };
+        }
+        return { ok: false, rejected: false };
+    }
+
+    async function flushPendingAnswers() {
+        if (pendingAnswers.size === 0) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        for (const [qid, payload] of Array.from(pendingAnswers.entries())) {
+            try {
+                const result = await pushAnswer(payload);
+                if (result.ok) {
+                    pendingAnswers.delete(qid);
+                } else if (result.rejected) {
+                    // The server will never accept it (expired or locked); stop retrying.
+                    pendingAnswers.delete(qid);
+                    lockQuestionById(payload.question_id);
+                }
+            } catch (netErr) {
+                break;   // still offline; the next tick tries again
+            }
+        }
+        persistPendingAnswers();
+        setAutosaveState(pendingAnswers.size === 0 ? 'synced' : 'pending');
+    }
+
+    async function saveAnswerToServer(payload, retries = 3) {
+        activeAutosaves++;
+        setAutosaveState('saving');
+        for (let attempt = 1; attempt <= retries; attempt++) {
+            try {
+                const result = await pushAnswer(payload);
+                activeAutosaves = Math.max(0, activeAutosaves - 1);
+                if (result.ok) {
+                    pendingAnswers.delete(String(payload.question_id));
+                    persistPendingAnswers();
+                    setAutosaveState(pendingAnswers.size === 0 ? 'synced' : 'pending');
+                    return result.data;
+                }
+                if (result.rejected) {
+                    pendingAnswers.delete(String(payload.question_id));
+                    persistPendingAnswers();
+                    lockQuestionById(payload.question_id);
+                    setAutosaveState('synced');
+                    return null;
+                }
+            } catch (netErr) {
+                console.warn(`Auto-save retry ${attempt}/${retries} failed:`, netErr);
+                if (attempt < retries) {
+                    await new Promise(r => setTimeout(r, 1000));
+                }
+            }
+        }
+        activeAutosaves = Math.max(0, activeAutosaves - 1);
+        // Keep the answer: it is retried on reconnect, on a timer, and after a reload.
+        pendingAnswers.set(String(payload.question_id), payload);
+        persistPendingAnswers();
+        setAutosaveState('pending');
+    }
+
+    loadPendingAnswers();
+    window.addEventListener('online', () => { flushPendingAnswers(); });
+    setInterval(() => { flushPendingAnswers(); }, 15000);
+    if (pendingAnswers.size > 0) {
+        setAutosaveState('pending');
+        flushPendingAnswers();
+    }
 
     function lockQuestion(index) {
 

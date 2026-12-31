@@ -1493,3 +1493,52 @@ a live PostgreSQL with a database named `exam_proctor_staging` (it derives the
 name from `DATABASE_URL` unless `STAGING_DATABASE_URL` is set); with that
 database present all 18 of its tests pass. Without one it errors on connection,
 which is what it looked like in the first pass - environment, not a regression.
+
+## Cycle 39 - the exam-taking page in a real browser
+
+Chrome via puppeteer against a real server and PostgreSQL, a seeded exam with
+three questions, fake camera and microphone, driving the page the way a candidate
+does: log in, pass the system check, press Start, answer, reload, go offline,
+reconnect, and let the clock run out.
+
+- **C39-1 (S1, fixed) the whole exam page was inert when a CDN was unreachable.**
+  The page's entire script - timer, autosave, submit, violation logging - was a
+  single `<script type="module">` whose first statement imported the MediaPipe
+  face detector from jsDelivr. A module's imports resolve before it executes, so
+  when that CDN is blocked, slow or down, nothing on the page runs. Measured with
+  the CDN unreachable: `typeof startTimer`, `saveAnswerToServer`,
+  `forceSubmitExam` and `syncTimerStateWithServer` were all `undefined`, the timer
+  read `--:--` for the whole session, clicking an option produced **no network
+  request at all**, and the deadline never auto-submitted. A second defect hid
+  behind the first: a module's functions are not global, so every inline
+  `onclick` in the page ("Retry Check", "Proceed", "Submit Assessment", "Yes,
+  Submit") was pointing at nothing even when the CDN did load. The script is now
+  a classic script, and the face detector is loaded on demand inside
+  `initializeVision()` with a try/catch, so a missing CDN costs face detection and
+  nothing else. After the fix, in the same browser: timer running (29:33 and
+  counting), answer saved (HTTP 200, `{"status":"saved"}`), reload restores the
+  answer from the server, deadline auto-submits (`POST /student/submit_exam` 302,
+  session `submitted`, submission created).
+- **C39-2 (S2, fixed) "Offline (Will Retry)" never retried, and the answer was
+  lost.** With the browser offline, an answer showed `⚠️ Offline (Will Retry)` -
+  and nothing retried: no `online` listener, no timer, no queue. Eight seconds
+  after reconnecting the indicator still read "Will Retry" and the answer was not
+  in the database; a reload lost it for good. Failed answers are now queued (in
+  memory and in `localStorage`, so a reload keeps them), flushed on the `online`
+  event and every 15 seconds, cleared when the server accepts them, and dropped
+  with the question locked when the server rejects them as expired. The indicator
+  says `⚠️ Not saved - will retry` only while something is genuinely queued.
+  Measured after the fix: offline answer queued, reconnected, flushed, present in
+  the database (`question_id 2, option 4`), and both answers restored after a
+  reload.
+- **Verified working, not changed:** server-side deadline enforcement (an answer
+  more than 3 seconds past the deadline is rejected and the session finalized),
+  the `beforeunload` warning while an attempt is live, timer state coming from
+  the server on every load (so a client clock cannot buy extra time), and the
+  system-check gate (camera and microphone must pass before the exam opens).
+
+Tests: `testing/test_phase38_exam_page_runtime.py`, 5 tests - the page script is
+not a module, no static CDN import at load time, the face detector is optional,
+the retry queue exists with its `online` listener and `localStorage` persistence,
+and the exam controls are present. Suites re-run green: candidate engine (12),
+e2e acceptance (1), proctoring (12).
