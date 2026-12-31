@@ -1799,3 +1799,47 @@ code.
 Tests: 2 added to `testing/test_phase40_bulk_import_csv.py` (a new student gets a
 unique password; two imports never share one). Suites re-run green: bulk import
 (8), teacher bulk import, auth hardening (8).
+
+## Cycle 42 - grading correctness
+
+Built exams with known answers and checked the arithmetic and the pass/fail line,
+then edited an assessment that already had answers.
+
+- **Grading arithmetic is right, measured:**
+  - negative marking: 2 correct, 1 wrong, 1 unanswered at 1 mark each with a 0.25
+    penalty scored **1.75**;
+  - a wrong answer with a penalty larger than the question scores **0**, not a
+    negative total (the attempt total is clamped at zero);
+  - a question with no marks of its own uses the exam's `default_marks` (two such
+    questions at 2 marks scored 4.0);
+  - multi-select without partial credit requires an exact match: 2 of 3 correct
+    scored 0 (its -0.5 was clamped at the attempt total);
+  - multi-select with `partial_marking` gave **2.0** for 2 of 3 correct at 3 marks
+    (2/3 x 3), the documented proportional rule;
+  - pass/fail on the boundary: a score exactly equal to `passing_marks` is PASS,
+    and exactly equal to `passing_percentage` is PASS;
+  - rounding: 1 correct of 3 scored 1.0 at **33.33%**.
+- **C42-1 (S1, fixed) editing an assessment destroyed candidates' answers.** The
+  edit endpoint deleted every `StudentAnswer` row belonging to a question or an
+  option the teacher removed. Measured on a real server: an attempt with three
+  answers, the teacher saves the exam without question 3, the response is 200
+  "success", and the attempt now has **two** answers. On an already graded attempt
+  that erases the record the result was computed from, and any re-evaluation would
+  grade an attempt against questions it never saw. Now: once any answer exists,
+  removing a question or an option and changing the answer key are refused with a
+  409 that says how many answers exist and suggests creating a new assessment;
+  fixing text or marks is still allowed. Verified after the fix: same edit, 409,
+  three answers still there.
+- **Related, logged not changed:** re-evaluating an attempt scores it against the
+  *current* questions. Editing a question's marks from 1 to 5 and re-running the
+  evaluator took a stored 1.0 to 5.0. Stored results are not recomputed on their
+  own, so a candidate's released score does not silently change; but any explicit
+  re-evaluation (manual grading save, recompute) uses today's marks. A
+  "graded against a snapshot" model is the real fix and is a design change.
+- **Also logged:** an exam with `passing_marks = 0` marks a zero-scoring attempt
+  PASS, which is arithmetically right and probably not what a teacher means.
+
+Tests: `testing/test_phase43_exam_edit_with_answers.py`, 4 tests - removing an
+answered question is refused, changing the answer key is refused, editing text and
+marks is allowed, removing a question with no answers is allowed. Suites re-run
+green: assessments (8), advanced assessments (20).

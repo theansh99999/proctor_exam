@@ -2509,6 +2509,54 @@ def api_edit_exam(
 
 
 
+    # ── Answers already exist: never destroy them with an edit ───────────────
+    # Deleting a question (or an option) used to delete the StudentAnswer rows
+    # that pointed at it, silently erasing a candidate's answers - including
+    # answers in an attempt that was already graded. Once anyone has answered,
+    # questions and the answer key are locked; text and marks can still change.
+    answered = (
+        db.query(models.StudentAnswer)
+        .join(models.Question, models.StudentAnswer.question_id == models.Question.id)
+        .filter(models.Question.exam_id == exam_id)
+        .count()
+    )
+    if answered:
+        incoming_q_ids = {q.id for q in exam_data.questions if q.id is not None}
+        removed_questions = [q for q in exam.questions if q.id not in incoming_q_ids]
+        if removed_questions:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"{answered} answer(s) already exist for this assessment, so questions cannot be "
+                    "removed. Candidates have answered them; create a new assessment instead."
+                ),
+            )
+        for q_data in exam_data.questions:
+            if q_data.id is None:
+                continue
+            current = next((q for q in exam.questions if q.id == q_data.id), None)
+            if current is None:
+                continue
+            incoming_o_ids = {o.id for o in q_data.options if o.id is not None}
+            if any(o.id not in incoming_o_ids for o in current.options):
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        f"{answered} answer(s) already exist for this assessment, so options cannot be "
+                        "removed. Create a new assessment instead."
+                    ),
+                )
+            key_before = {o.id: o.is_correct for o in current.options}
+            for o_data in q_data.options:
+                if o_data.id is not None and key_before.get(o_data.id) != o_data.is_correct:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            f"{answered} answer(s) already exist for this assessment, so the answer key "
+                            "cannot change. Create a new assessment if the key was wrong."
+                        ),
+                    )
+
     exam.title = exam_data.title
 
     exam.start_time = st
