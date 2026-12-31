@@ -12,12 +12,12 @@ import time
 import signal
 import sys
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, Any, Optional
 
 import models
 from database import SessionLocal
-from time_utils import utc_now, to_utc
+from time_utils import utc_now
 from modules.notifications.service import NotificationService
 from modules.integrations.service import IntegrationService
 from routers.student_r import finalize_exam_session

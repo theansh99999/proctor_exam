@@ -5,7 +5,7 @@ API v1 endpoints for Question Bank management, bulk imports,
 and assessment question mappings.
 """
 from fastapi import APIRouter, Depends, status, Query, UploadFile, File, Response
-from fastapi.responses import PlainTextResponse, JSONResponse
+from fastapi.responses import  JSONResponse
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
 import json

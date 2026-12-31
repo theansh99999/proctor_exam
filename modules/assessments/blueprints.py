@@ -11,9 +11,9 @@ Assessment Blueprint Engine for Phase 11:
 """
 import json
 import random
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Optional, List, Dict, Any
 from sqlalchemy.orm import Session
-from sqlalchemy import func, and_, or_
+from sqlalchemy import func, or_
 from fastapi import HTTPException, status
 from pydantic import BaseModel, Field
 

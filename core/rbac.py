@@ -18,13 +18,11 @@ Supports platform roles:
 
 """
 
-from typing import Set, Optional, Dict, Any, List
+from typing import Set, Optional, Dict, Any
 
-from fastapi import HTTPException, status, Request, Depends
+from fastapi import HTTPException, status
 
-from sqlalchemy.orm import Session
 
-import database
 
 
 

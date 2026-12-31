@@ -20,7 +20,7 @@ Mounted under /api/v1/integrations/
 
 """
 
-from typing import List, Optional, Dict, Any, Union
+from typing import List, Optional, Dict, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 

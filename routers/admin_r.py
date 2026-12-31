@@ -4,14 +4,14 @@ routers/admin_r.py
 HTML UI Routes for Phase 10: Platform Administration & System Configuration.
 """
 from fastapi import APIRouter, Request, Depends, HTTPException, status, Query
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from typing import Optional
 
 import database
 import models
 import auth
-from core.rbac import is_super_admin, is_org_admin, get_dashboard_url, get_role_display_name
+from core.rbac import is_super_admin, is_org_admin
 from core.templates import templates
 from modules.admin.service import AdminService
 

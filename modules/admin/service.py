@@ -22,7 +22,7 @@ from fastapi import HTTPException, status
 
 import models
 import auth
-from time_utils import utc_now, to_utc
+from time_utils import utc_now
 from core.rbac import (
     PlatformRole,
     normalize_role,

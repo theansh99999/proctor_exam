@@ -11,7 +11,6 @@ Usage:
 import sys
 import os
 import subprocess
-import hashlib
 import argparse
 from urllib.parse import urlparse
 

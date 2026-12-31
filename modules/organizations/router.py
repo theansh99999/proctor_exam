@@ -5,7 +5,6 @@ API v1 endpoints for Organization management.
 """
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
-from typing import List
 import database, auth, models
 from modules.organizations.schemas import OrganizationCreate, OrganizationUpdate, OrganizationOut
 from modules.organizations.service import OrganizationService

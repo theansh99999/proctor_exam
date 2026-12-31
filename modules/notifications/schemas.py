@@ -3,7 +3,7 @@ modules/notifications/schemas.py
 --------------------------------
 Pydantic v2 schemas for notifications, preferences, announcements, and delivery tracking.
 """
-from typing import Optional, List, Dict, Any
+from typing import Optional, List
 from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict
 

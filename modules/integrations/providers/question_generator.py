@@ -11,10 +11,9 @@ Supports all 6 question types:
 - code
 Enforces strict schema validation, option checks, retry logic, and zero candidate leaks.
 """
-import uuid
 import json
 import time
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 import urllib.request
 import urllib.error
 

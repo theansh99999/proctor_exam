@@ -10,7 +10,7 @@ Comprehensive business logic and authorization for Assessment Management:
 - Assessment Statistics and Examiner Dashboard aggregation
 """
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, and_, desc, asc, func
+from sqlalchemy import or_, desc, asc
 from fastapi import HTTPException, status
 from typing import List, Optional, Dict, Any, Set, Tuple
 import json

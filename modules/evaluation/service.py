@@ -312,6 +312,174 @@ class EvaluationService:
     # =========================================================================
 
     @staticmethod
+    # ── pieces of evaluate_attempt, split out so each can be read and tested ──
+
+    @staticmethod
+
+    def _load_attempt_context(db: Session, exam_session: models.ExamSession):
+
+        """Everything evaluate_attempt needs to read before it grades anything."""
+
+        exam = exam_session.exam or db.query(models.Exam).filter_by(id=exam_session.exam_id).first()
+
+        student = exam_session.student or db.query(models.User).filter_by(id=exam_session.student_id).first()
+
+        questions = db.query(models.Question).options(
+
+            joinedload(models.Question.options),
+
+            joinedload(models.Question.section)
+
+        ).filter(models.Question.exam_id == exam.id).order_by(models.Question.order_index).all()
+
+        saved_qs = {qs.question_id: qs for qs in exam_session.question_sessions}
+
+        existing_answers = {
+
+            sa.question_id: sa
+
+            for sa in db.query(models.StudentAnswer).filter_by(exam_session_id=exam_session.id).all()
+
+        }
+
+        submission = db.query(models.Submission).filter_by(
+
+            exam_id=exam.id,
+
+            student_id=student.id
+
+        ).first()
+
+        return exam, student, questions, saved_qs, existing_answers, submission
+
+    @staticmethod
+
+    def _section_totals(section_data: Dict[Optional[int], Dict[str, Any]]):
+
+        """Turn accumulated section marks into the stored section list and a cutoff flag."""
+
+        section_cutoff_failed = False
+
+        section_results_list = []
+
+        for _sec_id, s_info in section_data.items():
+
+            s_max = s_info["max_marks"]
+
+            s_obt = max(0.0, round(s_info["marks_obtained"], 2))
+
+            s_pct = round((s_obt / s_max * 100.0), 2) if s_max > 0 else 100.0
+
+            s_info["percentage"] = s_pct
+
+            if s_info["passing_percentage"] is not None:
+
+                if s_pct < s_info["passing_percentage"]:
+
+                    s_info["passed"] = False
+
+                    section_cutoff_failed = True
+
+                else:
+
+                    s_info["passed"] = True
+
+            else:
+
+                s_info["passed"] = True
+
+            section_results_list.append(s_info)
+
+        return section_results_list, section_cutoff_failed
+
+    @staticmethod
+
+    def _pass_fail_status(exam, percentage: float, marks_obtained: float, pending_count: int,
+
+                          in_progress_count: int, mandatory_failed: bool, section_cutoff_failed: bool) -> str:
+
+        """Overall result. Nothing is PASS or FAIL while grading is still outstanding."""
+
+        if pending_count > 0 or in_progress_count > 0:
+
+            return "PENDING"
+
+        if mandatory_failed or section_cutoff_failed:
+
+            return "FAIL"
+
+        if exam.passing_criteria == "percentage" or exam.passing_percentage is not None:
+
+            cutoff = exam.passing_percentage or 0.0
+
+            return "PASS" if percentage >= cutoff else "FAIL"
+
+        cutoff = exam.passing_marks or 0.0
+
+        return "PASS" if marks_obtained >= cutoff else "FAIL"
+
+    @staticmethod
+
+    def _store_exam_result(db: Session, exam_session: models.ExamSession, values: Dict[str, Any],
+
+                           create_only: Dict[str, Any]):
+
+        """Create or update the ExamResult for this attempt, tolerating a concurrent insert.
+
+        `values` are the fields an evaluation always refreshes. `create_only` are
+        the ones that belong to the first write (identity, the original release
+        state and the submission timestamp); on an update the release transition
+        is the only thing touched, so toggling results back off in the exam does
+        not un-release a result that was already published.
+        """
+
+        now = utc_now()
+
+        res = db.query(models.ExamResult).filter_by(exam_session_id=exam_session.id).first()
+
+        if not res:
+
+            res = models.ExamResult(exam_session_id=exam_session.id, evaluated_at=now, **values, **create_only)
+
+            try:
+
+                with db.begin_nested():
+
+                    db.add(res)
+
+                    db.flush()
+
+            except IntegrityError:
+
+                res = db.query(models.ExamResult).filter_by(exam_session_id=exam_session.id).first()
+
+                if res is None:
+
+                    raise
+
+                for key, value in values.items():
+
+                    setattr(res, key, value)
+
+                res.evaluated_at = now
+
+            return res
+
+        for key, value in values.items():
+
+            setattr(res, key, value)
+
+        res.evaluated_at = now
+
+        if exam_session.exam and exam_session.exam.results_released and not res.is_released:
+
+            res.is_released = True
+
+            res.released_at = now
+
+        return res
+
+    @staticmethod
 
     def evaluate_attempt(
 
@@ -337,53 +505,7 @@ class EvaluationService:
 
         """
 
-        exam = exam_session.exam or db.query(models.Exam).filter_by(id=exam_session.exam_id).first()
-
-        student = exam_session.student or db.query(models.User).filter_by(id=exam_session.student_id).first()
-
-
-
-        # Load questions with options and sections
-
-        questions = db.query(models.Question).options(
-
-            joinedload(models.Question.options),
-
-            joinedload(models.Question.section)
-
-        ).filter(models.Question.exam_id == exam.id).order_by(models.Question.order_index).all()
-
-
-
-        # Build dictionary of candidate responses from question sessions
-
-        saved_qs = {qs.question_id: qs for qs in exam_session.question_sessions}
-
-
-
-        # Retrieve existing student answers for this session
-
-        existing_answers = {
-
-            sa.question_id: sa
-
-            for sa in db.query(models.StudentAnswer).filter_by(exam_session_id=exam_session.id).all()
-
-        }
-
-
-
-        # Also link submission record for backwards compatibility
-
-        sub = db.query(models.Submission).filter_by(
-
-            exam_id=exam.id,
-
-            student_id=student.id
-
-        ).first()
-
-
+        exam, student, questions, saved_qs, existing_answers, sub = EvaluationService._load_attempt_context(db, exam_session)
 
         correct_count = 0
 
@@ -401,11 +523,7 @@ class EvaluationService:
 
         marks_obtained = 0.0
 
-
-
         section_data: Dict[Optional[int], Dict[str, Any]] = {}
-
-        # Pre-seed configured sections
 
         sections = db.query(models.AssessmentSection).filter_by(exam_id=exam.id).order_by(models.AssessmentSection.order_index).all()
 
@@ -429,11 +547,7 @@ class EvaluationService:
 
             }
 
-
-
         mandatory_failed = False
-
-
 
         for q in questions:
 
@@ -443,19 +557,13 @@ class EvaluationService:
 
             sec_id = q.section_id
 
-
-
             if sec_id and sec_id in section_data:
 
                 section_data[sec_id]["max_marks"] += q_max
 
-
-
             qs = saved_qs.get(q.id)
 
             sa = existing_answers.get(q.id)
-
-
 
             selected_opt_id = (
 
@@ -472,10 +580,6 @@ class EvaluationService:
                 else (sa.answer_text if sa else None)
 
             )
-
-
-
-            # Get or create StudentAnswer
 
             if not sa:
 
@@ -497,19 +601,11 @@ class EvaluationService:
 
                 existing_answers[q.id] = sa
 
-
-
-            # Determine whether question was unanswered
-
             is_unanswered = (selected_opt_id is None and (not ans_text or not ans_text.strip()))
 
             if is_unanswered:
 
                 unanswered_count += 1
-
-
-
-            # Check if answer was already manually graded or in draft or pre-evaluated
 
             if sa.evaluation_status in ("graded", "in_progress") or (sa.evaluation_status == "evaluated" and selected_opt_id is None and ans_text is None and (sa.marks_awarded or 0.0) > 0):
 
@@ -521,8 +617,6 @@ class EvaluationService:
 
                     in_progress_count += 1
 
-
-
                 awarded = sa.marks_awarded or 0.0
 
                 marks_obtained += awarded
@@ -530,8 +624,6 @@ class EvaluationService:
                 if sec_id and sec_id in section_data:
 
                     section_data[sec_id]["marks_obtained"] += awarded
-
-
 
                 if sa.is_correct:
 
@@ -541,27 +633,17 @@ class EvaluationService:
 
                     incorrect_count += 1
 
-
-
-                # Check mandatory violation
-
                 if q.is_mandatory and awarded <= 0.0:
 
                     mandatory_failed = True
 
                 continue
 
-
-
-            # Perform automated evaluation
-
             is_corr, awarded, eval_status = EvaluationService.evaluate_question_response(
 
                 q, exam, selected_opt_id, ans_text
 
             )
-
-
 
             sa.selected_option_id = selected_opt_id
 
@@ -572,8 +654,6 @@ class EvaluationService:
             sa.marks_awarded = awarded
 
             sa.evaluation_status = eval_status
-
-
 
             if eval_status == "pending":
 
@@ -587,8 +667,6 @@ class EvaluationService:
 
                     section_data[sec_id]["marks_obtained"] += awarded
 
-
-
                 if is_corr:
 
                     correct_count += 1
@@ -597,63 +675,15 @@ class EvaluationService:
 
                     incorrect_count += 1
 
-
-
-            # Check mandatory violation
-
             if q.is_mandatory and (eval_status != "pending" and awarded <= 0.0):
 
                 mandatory_failed = True
-
-
 
         marks_obtained = max(0.0, round(marks_obtained, 2))
 
         percentage = round((marks_obtained / total_max_marks * 100.0), 2) if total_max_marks > 0 else 0.0
 
-
-
-        # Section-wise pass/fail calculation
-
-        section_cutoff_failed = False
-
-        section_results_list = []
-
-        for sec_id, s_info in section_data.items():
-
-            s_max = s_info["max_marks"]
-
-            s_obt = max(0.0, round(s_info["marks_obtained"], 2))
-
-            s_pct = round((s_obt / s_max * 100.0), 2) if s_max > 0 else 100.0
-
-            s_info["percentage"] = s_pct
-
-
-
-            if s_info["passing_percentage"] is not None:
-
-                if s_pct < s_info["passing_percentage"]:
-
-                    s_info["passed"] = False
-
-                    section_cutoff_failed = True
-
-                else:
-
-                    s_info["passed"] = True
-
-            else:
-
-                s_info["passed"] = True
-
-
-
-            section_results_list.append(s_info)
-
-
-
-        # Overall manual grading status
+        section_results_list, section_cutoff_failed = EvaluationService._section_totals(section_data)
 
         if pending_count > 0:
 
@@ -671,169 +701,59 @@ class EvaluationService:
 
             manual_status = "not_required"
 
+        pass_fail_status = EvaluationService._pass_fail_status(
 
+            exam, percentage, marks_obtained, pending_count, in_progress_count,
 
-        # Pass / Fail Determination
+            mandatory_failed, section_cutoff_failed
 
-        if pending_count > 0 or in_progress_count > 0:
-
-            # Rule 3: Do not mark assessment as PASS or FAIL until required grading is complete
-
-            pass_fail_status = "PENDING"
-
-        else:
-
-            if mandatory_failed or section_cutoff_failed:
-
-                pass_fail_status = "FAIL"
-
-            else:
-
-                # Assessment cutoff check
-
-                if exam.passing_criteria == "percentage" or exam.passing_percentage is not None:
-
-                    cutoff = exam.passing_percentage or 0.0
-
-                    pass_fail_status = "PASS" if percentage >= cutoff else "FAIL"
-
-                else:
-
-                    cutoff = exam.passing_marks or 0.0
-
-                    pass_fail_status = "PASS" if marks_obtained >= cutoff else "FAIL"
-
-
-
-        # Update or create ExamResult
-
-        res = db.query(models.ExamResult).filter_by(exam_session_id=exam_session.id).first()
+        )
 
         now = utc_now()
 
-        if not res:
+        res = EvaluationService._store_exam_result(db, exam_session, {
 
-            res = models.ExamResult(
+            "total_marks": total_max_marks,
 
-                exam_id=exam.id,
+            "marks_obtained": marks_obtained,
 
-                student_id=student.id,
+            "percentage": percentage,
 
-                exam_session_id=exam_session.id,
+            "pass_fail_status": pass_fail_status,
 
-                attempt_number=exam_session.attempt_number or 1,
+            "correct_count": correct_count,
 
-                total_marks=total_max_marks,
+            "incorrect_count": incorrect_count,
 
-                marks_obtained=marks_obtained,
+            "unanswered_count": unanswered_count,
 
-                percentage=percentage,
+            "manual_grading_status": manual_status,
 
-                pass_fail_status=pass_fail_status,
+            "section_scores": json.dumps(section_results_list),
 
-                correct_count=correct_count,
+        }, {
 
-                incorrect_count=incorrect_count,
+            "exam_id": exam.id,
 
-                unanswered_count=unanswered_count,
+            "student_id": student.id,
 
-                manual_grading_status=manual_status,
+            "attempt_number": exam_session.attempt_number or 1,
 
-                is_released=exam.results_released or False,
+            "is_released": exam.results_released or False,
 
-                released_at=now if exam.results_released else None,
+            "released_at": now if exam.results_released else None,
 
-                section_scores=json.dumps(section_results_list),
+            "submission_timestamp": exam_session.submitted_at or now,
 
-                submission_timestamp=exam_session.submitted_at or now,
-
-                evaluated_at=now
-
-            )
-
-            # Two concurrent evaluations of the same attempt would both see no
-            # result and both insert. Keep one, and reuse it if the insert loses.
-            try:
-
-                with db.begin_nested():
-
-                    db.add(res)
-
-                    db.flush()
-
-            except IntegrityError:
-
-                res = db.query(models.ExamResult).filter_by(exam_session_id=exam_session.id).first()
-
-                if res is None:
-
-                    raise
-
-                res.total_marks = total_max_marks
-
-                res.marks_obtained = marks_obtained
-
-                res.percentage = percentage
-
-                res.pass_fail_status = pass_fail_status
-
-                res.correct_count = correct_count
-
-                res.incorrect_count = incorrect_count
-
-                res.unanswered_count = unanswered_count
-
-                res.manual_grading_status = manual_status
-
-                res.section_scores = json.dumps(section_results_list)
-
-                res.evaluated_at = now
-
-        else:
-
-            res.total_marks = total_max_marks
-
-            res.marks_obtained = marks_obtained
-
-            res.percentage = percentage
-
-            res.pass_fail_status = pass_fail_status
-
-            res.correct_count = correct_count
-
-            res.incorrect_count = incorrect_count
-
-            res.unanswered_count = unanswered_count
-
-            res.manual_grading_status = manual_status
-
-            res.section_scores = json.dumps(section_results_list)
-
-            res.evaluated_at = now
-
-            if exam.results_released and not res.is_released:
-
-                res.is_released = True
-
-                res.released_at = now
-
-
-
-        # Synchronize score with ExamSession
+        })
 
         exam_session.score = marks_obtained
-
-
-
-        # Synchronize with Submission
 
         if sub:
 
             sub.score = marks_obtained
 
             sub.submitted_at = exam_session.submitted_at or now
-
-
 
         db.commit()
 

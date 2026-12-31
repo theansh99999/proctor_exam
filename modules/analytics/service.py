@@ -12,15 +12,14 @@ Strictly enforces RBAC, organization isolation, and unreleased result privacy.
 """
 import csv
 import io
-import json
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any, Tuple
-from sqlalchemy import func, distinct, case, desc, asc
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import func, distinct, case, asc
+from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
 import models
-from time_utils import utc_now, to_utc, to_utc_iso
+from time_utils import utc_now, to_utc_iso
 
 
 

@@ -13,7 +13,7 @@ import time
 import base64
 import urllib.request
 import urllib.error
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 
 from modules.integrations.base import (
     BaseIntegrationProvider,

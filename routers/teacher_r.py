@@ -4,8 +4,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 from typing import Optional
 import models, database, auth, email_service
-from datetime import datetime, timezone
-from time_utils import utc_now, to_utc, to_utc_iso
+from datetime import datetime
+from time_utils import utc_now, to_utc
 from core.templates import templates
 from modules.assessments.service import AssessmentService
 from modules.assessments.schemas import AssessmentOut

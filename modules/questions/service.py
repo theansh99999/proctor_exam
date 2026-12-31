@@ -5,9 +5,9 @@ Business logic, validation, bulk imports, and assessment mapping
 for the central reusable Question Bank.
 """
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, and_, desc, asc, func
+from sqlalchemy import or_, desc, asc
 from fastapi import HTTPException, status
-from typing import List, Optional, Dict, Any, Tuple, Set
+from typing import List, Optional, Dict, Any, Tuple
 import json
 import csv
 import io

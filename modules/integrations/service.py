@@ -10,8 +10,8 @@ Strictly preserves existing assessment engine and grading workflows.
 """
 import json
 import uuid
-from datetime import datetime, timezone
-from typing import Dict, Any, List, Optional, Tuple
+from datetime import datetime
+from typing import Dict, Any, List, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, func
 from fastapi import HTTPException, status

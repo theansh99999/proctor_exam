@@ -12,12 +12,11 @@ import os
 import argparse
 from datetime import datetime
 from sqlalchemy import create_engine, text, inspect
-from sqlalchemy.orm import sessionmaker
 
 # Add project root to sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from core.config import DATABASE_URL, IS_PRODUCTION
+from core.config import DATABASE_URL
 from time_utils import utc_now
 
 # Migration modules in exact sequential execution order

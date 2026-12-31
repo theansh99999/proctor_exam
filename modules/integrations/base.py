@@ -7,7 +7,6 @@ and sanitization utilities for external integration providers.
 from abc import ABC, abstractmethod
 from typing import Dict, Any, Optional, Callable
 import time
-import re
 import urllib.parse
 from datetime import datetime
 

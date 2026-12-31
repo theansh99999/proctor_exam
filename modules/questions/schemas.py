@@ -4,8 +4,8 @@ modules/questions/schemas.py
 Pydantic schemas for Question Bank, Question Options, Bulk Imports,
 and Assessment Question Mappings.
 """
-from pydantic import BaseModel, Field, field_validator
-from typing import Optional, List, Dict, Any, Union
+from pydantic import BaseModel, Field
+from typing import Optional, List, Dict, Any
 from datetime import datetime
 import json
 

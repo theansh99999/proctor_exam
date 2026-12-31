@@ -6,7 +6,6 @@ Production-grade database connection management with SQLAlchemy:
 - Connection pooling with pre-ping validation, overflow limits, and recycling
 - Safe session lifecycle management with error handling
 """
-import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from core.config import (

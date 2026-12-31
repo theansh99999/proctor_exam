@@ -9,7 +9,6 @@ Platform Maintenance Mode enforcement and management:
 - Seamless restoration when maintenance mode is disabled
 """
 import time
-import json
 import logging
 from typing import Optional
 from starlette.middleware.base import BaseHTTPMiddleware

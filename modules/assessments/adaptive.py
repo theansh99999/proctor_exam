@@ -13,10 +13,9 @@ from typing import Dict, Any, List, Optional, Tuple
 import json
 import random
 from sqlalchemy.orm import Session
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 
 import models
-from time_utils import utc_now
 
 DIFFICULTY_LEVELS = {
     "easy": 1,

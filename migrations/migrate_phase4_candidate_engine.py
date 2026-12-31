@@ -24,7 +24,7 @@ import os
 
 from sqlalchemy import text, inspect
 
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import  sessionmaker
 
 
 
@@ -32,7 +32,6 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 
 
-import models
 
 from database import SessionLocal
 

@@ -12,8 +12,7 @@ Production-ready caching and state management:
 import time
 import json
 import logging
-from typing import Optional, Any, Callable
-from functools import wraps
+from typing import Optional, Any
 import threading
 
 logger = logging.getLogger("examproctor.cache")

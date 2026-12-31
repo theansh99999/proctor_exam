@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Request, Depends, HTTPException, status, Form, Response, Query
+from fastapi import APIRouter, Request, Depends, status, Form, Response, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 from typing import Optional
@@ -6,7 +6,7 @@ import models, schemas, auth, database
 from datetime import timedelta
 import csrf as csrf_module
 from limiter import limiter
-from core.rbac import is_examiner_or_admin, is_super_admin, get_dashboard_url, get_role_display_name
+from core.rbac import  is_super_admin, get_dashboard_url
 from core.templates import templates
 from modules.admin.service import AdminService
 

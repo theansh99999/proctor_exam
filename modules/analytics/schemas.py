@@ -5,7 +5,7 @@ Pydantic v2 schemas for Examiner Analytics, Candidate Performance,
 Assessment Metrics, Question Analytics, Org Dashboard, and Report Exports.
 """
 from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 
 class ExaminerDashboardMetrics(BaseModel):

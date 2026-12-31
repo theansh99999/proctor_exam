@@ -22,7 +22,7 @@ import os
 
 from sqlalchemy import text, inspect
 
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import  sessionmaker
 
 
 

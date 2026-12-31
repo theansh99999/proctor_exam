@@ -16,7 +16,7 @@ from typing import List, Optional
 
 import models, auth
 
-from modules.users.schemas import UserCreateV1, UserUpdateV1
+from modules.users.schemas import UserCreateV1
 
 from core.rbac import (
 

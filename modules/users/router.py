@@ -5,9 +5,9 @@ API v1 endpoints for User management.
 """
 from fastapi import APIRouter, Depends, status, Query
 from sqlalchemy.orm import Session
-from typing import List, Optional
+from typing import  Optional
 import database, auth, models
-from modules.users.schemas import UserCreateV1, UserUpdateV1, UserOutV1
+from modules.users.schemas import UserCreateV1, UserOutV1
 from modules.users.service import UserService
 from core.responses import success_response
 

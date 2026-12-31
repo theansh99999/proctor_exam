@@ -9,10 +9,10 @@ Service and schemas for Reusable Assessment Templates:
 """
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field
-from datetime import datetime, timedelta
+from datetime import datetime
 import json
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, and_, desc
+from sqlalchemy import or_, desc
 from fastapi import HTTPException, status
 
 import models
