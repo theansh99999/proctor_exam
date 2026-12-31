@@ -297,6 +297,47 @@ rather than through the CLI's production-name heuristic.
 
 ---
 
+## Cycle 9 - every earlier fix re-verified on a real server
+
+Method: a real `uvicorn` process against a fresh PostgreSQL 14 database, seeded
+with an organization, a teacher, an org admin and a student whose *name* is
+`<script>alert('n')</script> Zoë 🎓`, an exam whose question text is
+`<script>alert('q')</script>` and whose option text is `<img src=x
+onerror=alert(1)>`, and an in-progress session. Then 21 checks over HTTP with
+real bearer tokens. No in-process test client anywhere.
+
+| Check | Result |
+|---|---|
+| Server boots on PostgreSQL, `/health` 200 | Pass |
+| Teacher dashboard, question bank, exam submissions, student flags pages | 200 |
+| Student take-exam page | 200 |
+| Admin activity feed and audit logs: teacher refused, org admin allowed | 403 / 200 |
+| Question text escaped on the exam page (`&lt;script&gt;` present, raw tag absent) | Pass |
+| Option text escaped | Pass |
+| Script tag in a student name escaped on the dashboard | Pass |
+| Emoji in a student name renders intact | Pass |
+| Login limiter behind a proxy header: 5 of 20 rapid attempts get 429 | Pass |
+| `duration_minutes` 0 and -5 rejected | 400, 400 |
+| Bulk import of 200 students | 200 in 0.9 s |
+| Five concurrent submits | 302, 302, 302, 302, 302 - no 500 |
+| Unknown page: branded 404, HTML, request id echoed | Pass |
+| Unknown `/api/v1` route: JSON `{"detail": "Not Found"}` | Pass |
+
+Two of the earlier fixes were confirmed in the place they matter rather than in
+the abstract: the rate limiter now reads `X-Forwarded-For` (5 of 20 attempts
+throttled) and the concurrent-submit path stays clean on a real worker instead
+of the in-process client.
+
+Mobile re-check: at a 500px viewport (headless Chrome's floor) the teacher
+dashboard, submissions, exam settings, admin results and login pages all report
+no horizontal overflow. The 390px CSS-override measurement from cycle 7 was not
+repeated in this run.
+
+Still unverified: real phone rendering and touch targets, and the camera/phone
+detection paths that need hardware.
+
+---
+
 ## Capacity measurements
 
 Conditions: local PostgreSQL 14, one uvicorn worker, 200 students, 5 exams, 100
