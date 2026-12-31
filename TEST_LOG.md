@@ -338,6 +338,34 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 16 - backup/restore and upgrade on a populated database
+
+Dataset: the load database - 201 users, 1 organization, 200 group memberships,
+5 exams, 50 questions, 100 options, 341 exam sessions, 100 submissions, 100
+proctoring sessions, 602 proctoring events. PostgreSQL 16.2.
+
+**Backup and restore.** `pg_dump --no-owner --no-privileges` produced 378 KB;
+restoring it into an empty database with `ON_ERROR_STOP=1` exited 0 and every
+one of the twelve tables matched the source row-for-row. The restored database
+then booted the application: `/health` 200 and `/teacher/dashboard` 200 with the
+full 530 KB page, so the restore is faithful rather than merely syntactically
+valid. One practical note for the runbook: `pg_dump` must match the server's
+major version - the 14.x client on this box refuses a 16.x server, and the
+bundled 16.x binary was needed.
+
+**Upgrade on a populated database.** Took the restored copy, dropped the two
+phase-13 columns and deleted the phase-13 row from `schema_migrations` to
+simulate a deployment that predates that step, then ran
+`python migrations/run_migrations.py upgrade`. Exit 0, both columns added, and
+every table's row count identical before and after: the upgrade is additive and
+touches no data.
+
+Both are repeatable scripts (`/tmp/cycle16.py` in this environment); nothing in
+the repository changed for this cycle, so there is no commit beyond this log
+entry.
+
+---
+
 ## Cycle 15 - teacher dashboard: measured, and a tenant leak found in it
 
 Measured on PostgreSQL with the load dataset (200 students, 5 exams, 100
