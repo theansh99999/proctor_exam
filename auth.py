@@ -17,6 +17,24 @@ from core.rbac import (
 )
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+# bcrypt hashes at most the first 72 bytes of a password and ignores the rest,
+# so two different long passwords that share a 72-byte prefix both verify. The
+# API refuses anything longer rather than accept a password it will silently cut.
+MAX_PASSWORD_BYTES = 72
+
+
+def password_length_error(password: str) -> str | None:
+    """Return a message when a password is too long for bcrypt, else None."""
+    if password is None:
+        return "Password is required."
+    if len(password.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        return (
+            f"Password is too long. Only the first {MAX_PASSWORD_BYTES} bytes are used for "
+            f"hashing, so a longer password would be silently shortened - please use "
+            f"{MAX_PASSWORD_BYTES} bytes or fewer."
+        )
+    return None
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token")
 
 SECRET_KEY = os.getenv("SECRET_KEY")

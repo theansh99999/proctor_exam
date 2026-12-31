@@ -1671,3 +1671,62 @@ Driven in a real browser as a teacher, not just loaded.
   violation from this cycle's monitor test.
 - **Role boundary holds in the browser:** a teacher opening `/student/practice_list`
   gets the branded 403 page, not a redirect loop or a traceback.
+
+## Cycle 40 - dependencies, secrets and the production config
+
+- **C40-1 (S2, fixed) the session cookie ignored its own security settings.** The
+  login cookie was set with `httponly=True, samesite="lax"` and no `secure` flag.
+  `core/config.py` computes `COOKIE_SECURE` (default **true** in production) and
+  `COOKIE_SAMESITE` and reports them in diagnostics, but the cookie never used
+  them: in production the session cookie travelled over plain HTTP if any request
+  did, and the configured SameSite value was ignored. Both flags now come from
+  config; a test asserts the cookie carries `Secure` when the deployment says so,
+  `HttpOnly` always, and that logout clears it.
+- **C40-2 (S2, fixed) bcrypt silently ignored everything past 72 bytes.** Measured:
+  a password of `"A"*72 + "FIRST-TAIL"` and a different `"A"*72 +
+  "SECOND-TAIL-DIFFERENT"` **both verify** against the same hash, because bcrypt
+  hashes only the first 72 bytes. A user who chose a long passphrase had its tail
+  unchecked, and any password sharing the first 72 bytes would log in.
+  Registration, the settings password change and the user-create schema now refuse
+  a password longer than 72 **bytes** with a message that says why (characters are
+  not bytes: 30 emoji are 120 bytes).
+- **Dependency audit (pip-audit over `requirements.txt`): 11 vulnerable packages
+  down to 3.** Bumped and re-verified: python-multipart 0.0.24 -> 0.0.31 (four DoS
+  CVEs in multipart parsing - the app accepts CSV uploads), starlette 1.0.0 ->
+  1.3.1 (Host-header validation, path validation, `request.form()` resource
+  limits), urllib3 2.6.3 -> 2.8.0, anyio 4.13.0 -> 4.14.2, certifi 2026.2.25 ->
+  2026.10.18, idna 3.11 -> 3.15, pyasn1 0.6.3 -> 0.6.5, pydantic-settings 2.13.1 ->
+  2.14.2. The app was re-run against them: foundation, proctoring-service, error
+  page, security, CSRF and auth suites green, plus a real-server smoke.
+- **Remaining, with the reason:**
+  - `dnspython` 2.8.0 carries two CVEs fixed in 2.9.x, which requires **Python
+    3.11**; the Docker images are `python:3.10-slim`. Pinned with a comment;
+    upgrading the base image clears it. `dnspython` is only reachable through
+    `email-validator`'s MX check on registration, not on any authenticated path.
+  - `ecdsa` and `python-jose` have no fixed release. The app signs and verifies
+    **HS256 only** (`auth.py`: `ALGORITHM = "HS256"`, decode pinned to that one
+    algorithm), so the asymmetric-key-confusion issue does not apply to the code
+    as written; it would if anyone switched `ALGORITHM` to an RSA/ECDSA value
+    without also managing keys. Worth knowing before that env var is touched.
+- **Secrets: clean.** No AWS keys, private keys, GitHub/Slack tokens or hardcoded
+  credentials in the working tree. A bounded scan of 400 commits of history found
+  only test-fixture passwords in test files and seed scripts, and one example
+  `SECRET_KEY` inside a documented quick-start command. `SECRET_KEY` is required
+  (the app refuses to start without one), must be at least 32 characters, and
+  known example values are rejected outright in production.
+- **Production config:** CORS defaults to localhost origins with credentials (a
+  deployment must set `ALLOWED_ORIGINS`; it does not default to `*`), CSRF is on
+  for cookie-authenticated writes, and the maintenance and error pages are
+  branded. The one gap left is token revocation, below.
+
+### Decisions for Ansh
+
+1. **Logout does not invalidate the token.** It clears the cookie, but the JWT
+   stays valid until it expires (120 minutes by default). Anyone holding a copy
+   (a shared machine, a stolen cookie, a log) keeps access for up to two hours.
+   Fixing it needs a server-side denylist (jti + Redis/DB) - a real feature, not
+   a one-line change. Logged, not built.
+2. **Login is limited to 15 attempts/minute per IP** (slowapi). That stops a
+   single-host brute force but not a distributed one, and there is no per-account
+   lockout or backoff. Worth a decision if the platform faces real internet
+   traffic.

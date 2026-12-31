@@ -8,6 +8,7 @@ import csrf as csrf_module
 from limiter import limiter
 from core.rbac import  is_super_admin, get_dashboard_url
 from core.templates import templates
+from core.config import COOKIE_SECURE, COOKIE_SAMESITE
 from modules.admin.service import AdminService
 
 router = APIRouter(tags=["UI Auth"])
@@ -258,7 +259,16 @@ def login_submit(
     redirect_url = get_dashboard_url(user)
 
     res = RedirectResponse(url=redirect_url, status_code=status.HTTP_302_FOUND)
-    res.set_cookie(key="access_token", value=f"Bearer {access_token}", httponly=True, samesite="lax")
+    # The cookie must carry the flags the deployment configured. Hardcoding
+    # samesite here and never setting `secure` meant the session cookie travelled
+    # over plain HTTP even in production, where COOKIE_SECURE defaults to true.
+    res.set_cookie(
+        key="access_token",
+        value=f"Bearer {access_token}",
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite=COOKIE_SAMESITE,
+    )
     return res
 
 
@@ -337,7 +347,17 @@ def register_submit(
 
 
 
-    # ── Password strength: minimum 8 characters ─────────────────────────────
+        # Password strength: minimum 8 characters, and short enough for bcrypt
+    too_long = auth.password_length_error(password)
+    if too_long:
+        new_csrf = csrf_module.generate_csrf_token(request)
+        return templates.TemplateResponse(
+            request=request, name="auth/register.html",
+            context={"error": too_long, "csrf_token": new_csrf},
+            status_code=200
+        )
+
+# ── Password strength: minimum 8 characters ─────────────────────────────
 
     if len(password) < 8:
 
@@ -554,6 +574,15 @@ def update_settings(
                 },
                 status_code=400
             )
+        too_long = auth.password_length_error(password.strip())
+        if too_long:
+            new_csrf = csrf_module.generate_csrf_token(request)
+            return templates.TemplateResponse(
+                request=request, name="auth/settings.html",
+                context={"user": current_user, "error": too_long, "csrf_token": new_csrf},
+                status_code=200
+            )
+
         if password.strip() != confirm_password.strip():
             csrf_token_new = csrf_module.generate_csrf_token(request)
             return templates.TemplateResponse(
