@@ -338,6 +338,43 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 13 - audit-log completeness and upload validation
+
+Method: real server on PostgreSQL, one organization with a teacher, an org admin
+and a student, a cheat flag seeded, then six sensitive actions run over HTTP
+while counting `audit_logs` rows before and after each one.
+
+### Findings (logged, not yet fixed - the run ended here)
+
+- **C13-1 (High, governance) No teacher action is audited.** Creating an exam,
+  reviewing a cheat flag and bulk-importing students each wrote **zero** audit
+  rows, while the same shape of action through the admin API writes one (role
+  change, password reset, user bulk import all audited). `routers/teacher_r.py`
+  contains no `log_audit` call at all; the README advertises "immutable audit
+  logging for security governance and traceability", so this is a claim the code
+  does not back. Fix: call `AdminService.log_audit` from the teacher paths that
+  change state (exam create, flag review, bulk import, and any archive/delete),
+  with the actor, organization, entity and IP the admin paths already record.
+- **C13-2 (Medium) `POST /api/v1/admin/users/bulk-import` returns 500 on a 6 MB
+  CSV.** The handler reads the whole upload and has no size limit and no
+  extension check, unlike the question-bank import, which rejects oversize, wrong
+  extension and undecodable input with a 400 and a clear code. A 6 MB body
+  produced `{"detail": "Internal server error"}`. Fix: the same 5 MB cap, the
+  same `.csv` extension check when a file is uploaded, and a 400 rather than a
+  500 for a row the database rejects.
+- **C13-3 (Low) The admin bulk import accepts a file named `users.exe`** and
+  imports it, because only the content is parsed. Harmless today, inconsistent
+  with the question-bank import, and worth rejecting on the filename when a file
+  is supplied.
+
+### What passed
+
+Question-bank CSV import rejected a non-CSV extension, a 6 MB file and binary
+garbage, each with a 400 and a specific error code, and accepted a valid CSV.
+Admin role change, password reset and user bulk import all wrote audit rows.
+
+---
+
 ## Cycle 12 - CSRF on the JSON API, enforced
 
 C11-3 is now a fix instead of a decision, because it can be done without
