@@ -430,6 +430,35 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 30 - ServiceNow export against a stub provider
+
+Method: `IntegrationService.sync_to_servicenow` driven directly with a stub
+provider that records calls and can be told to fail, over an exam with two graded
+results.
+
+| Case | Result |
+|---|---|
+| First sync | success, metadata + both results pushed, one record per entity |
+| Second sync, unchanged | no new records, no repeat push |
+| Results push raises | **500 before the fix**, `partial_success` with the results recorded as failed after it |
+| `retry_failed_sync` on the failed record | retried, status synced, attempt count incremented |
+| Forced resync | pushes again, still exactly one record per entity |
+
+- **C30-1 (S2, fixed) A ServiceNow outage during the results push lost the
+  attempt.** `provider.sync_results` was called without a guard, so an exception
+  propagated out of the service as a 500, no failed `SyncRecord` was written, and
+  the retry job had nothing to pick up - the export silently never happened. It
+  now records every pending result as failed with the provider's error and answers
+  `partial_success`, which is what the failed-sync screen and the worker's retry
+  loop expect. A second bug fell out of the fix: after recording those failures the
+  normal loop would have inserted a second record for the same idempotency key and
+  hit the unique constraint, so the loop is skipped once the failures are recorded.
+- `testing/test_phase33_servicenow_sync.py`: 5 tests covering the table above.
+
+Suites re-run green: integrations, admin, route regressions.
+
+---
+
 ## Cycle 29 - auto-submit and auto-finalization
 
 Method: three exams built around the boundaries on PostgreSQL, each with one

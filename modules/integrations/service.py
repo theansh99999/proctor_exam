@@ -799,8 +799,36 @@ class IntegrationService:
                     })
 
             if results_to_push:
-                sync_outcomes = provider.sync_results(results_to_push, exec_config)
-                ext_res_map = sync_outcomes.get("external_ids", {})
+                # A provider outage must not lose the attempt: record every pending
+                # result as failed so the retry job (and the failed-sync screen)
+                # can pick it up, and answer partial_success instead of raising.
+                try:
+                    sync_outcomes = provider.sync_results(results_to_push, exec_config) or {}
+                except Exception as push_err:
+                    for item in results_to_push:
+                        r_sync = item["_sync_rec"]
+                        if r_sync is None:
+                            r_sync = models.SyncRecord(
+                                integration_name="servicenow",
+                                organization_id=org_id,
+                                entity_type="result",
+                                entity_id=item["result_id"],
+                                idempotency_key=item["_idemp_key"],
+                                status="failed",
+                                last_error=str(push_err)[:500],
+                            )
+                            db.add(r_sync)
+                        else:
+                            r_sync.status = "failed"
+                            r_sync.last_error = str(push_err)[:500]
+                            r_sync.last_attempt_at = utc_now()
+                        records_failed += 1
+                    sync_outcomes = {}
+                    # every pending result is already recorded as failed; the loop
+                    # below would create a second record for the same key
+                    results_to_push = []
+
+                ext_res_map = sync_outcomes.get("external_ids", {}) or {}
 
                 for item in results_to_push:
                     r_id_str = str(item["result_id"])
