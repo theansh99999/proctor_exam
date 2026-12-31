@@ -260,3 +260,39 @@ body {
 [data-bs-theme="dark"] .bg-success.text-success {
   color: #8ff0c4 !important;
 }
+
+/* Links styled as buttons (.btn-link) still inherit the anchor colour rules'
+   exception; axe measured two of them on the admin dashboard below AA. */
+[data-bs-theme="light"] .btn-link {
+  color: #0a58ca !important;
+}
+
+[data-bs-theme="dark"] .btn-link {
+  color: #8bb9fe !important;
+}
+
+/* Result badges: the translucent green surface made the green text fail. Give
+   the badge an explicit surface and a dark-enough ink in each theme. */
+[data-bs-theme="light"] .bg-success.bg-opacity-25.text-success,
+[data-bs-theme="light"] .bg-success.text-success.ms-auto {
+  background-color: #d1e7dd !important;
+  color: #0b5c43 !important;
+}
+
+[data-bs-theme="dark"] .bg-success.bg-opacity-25.text-success,
+[data-bs-theme="dark"] .bg-success.text-success.ms-auto {
+  background-color: #10362a !important;
+  color: #8ff0c4 !important;
+}
+
+/* The same translucent-surface problem for the red/negative badges on the
+   candidate report. */
+[data-bs-theme="light"] .bg-danger.text-danger {
+  background-color: #f8d7da !important;
+  color: #842029 !important;
+}
+
+[data-bs-theme="dark"] .bg-danger.text-danger {
+  background-color: #3a1418 !important;
+  color: #ea868f !important;
+}

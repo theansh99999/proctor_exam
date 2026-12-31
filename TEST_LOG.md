@@ -462,6 +462,39 @@ candidates in progress.
 The split holds: the event crosses the process boundary, both views agree, and
 losing the service degrades the live view instead of taking an exam down.
 
+## Cycle 36 - the last contrast nodes, a lint gate, and a real bug it found
+
+- **Accessibility: 15 of 15 pages now report zero critical and zero serious
+  violations.** The last two were links styled as buttons (`.btn-link` on the
+  admin dashboard) and the translucent green and red result badges on the
+  candidate report, which needed an explicit surface colour as well as ink. axe
+  was re-run after each change; the final run is clean.
+- **C36-1 (S2, fixed) `scripts/seed_super_admin.py` crashed instead of
+  prompting.** Two lines read `args.non-interactive`, which Python parses as
+  `args.non` minus an undefined name `interactive`: running the script without
+  `--email`, or without a password, raised `NameError` instead of asking for the
+  value or printing the documented error. It is `args.non_interactive` now, and
+  both paths were exercised: no email gives the clean "Email is required in
+  non-interactive mode" error, no password gives the matching password error.
+  Found by the new lint gate, which is exactly what the gate is for.
+- **Lint gate in CI.** `setup.cfg` configures flake8 and a new `lint-gate` job
+  runs it pinned at 7.1.1. The gate selects **E9 (syntax) and F821 (undefined
+  names)** only - the two classes that are certainly broken - so it fails on a
+  real defect like C36-1 without turning style into a red build. Current count:
+  0.
+- **The four files the earlier import cleanup had to skip** now have their dead
+  imports removed too (13 more names across analytics, assessment sections, the
+  evaluation router and the notification service), each removal verified by
+  re-parsing the file, with the analytics, evaluation and notification suites
+  re-run green.
+- **Cleanup backlog, measured, not hidden:** 135 unused imports remain on lines
+  that also import live names (mostly `from x import a, b` where only one is
+  used), 7 redefinitions, 3 f-strings without placeholders, 10 unused locals and
+  11 pointless `global` statements. None of them is a correctness risk, and the
+  gate above catches the class that is.
+
+---
+
 ## Cycle 35 - live monitor under load across the split
 
 Conditions: same two-process setup, 20 candidates streaming proctoring events and

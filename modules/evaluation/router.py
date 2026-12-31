@@ -8,19 +8,19 @@ FastAPI endpoints for:
 4. Results Release Controls & Candidate Results Portal
 5. Results Export (JSON / CSV ready)
 """
-from typing import List, Dict, Any, Optional
+from typing import List,   Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 
 import database, models, auth
 from modules.evaluation.schemas import (
     AssessmentSectionCreate,
-    AssessmentSectionUpdate,
+    
     AssessmentSectionResponse,
     ManualGradeSubmit,
     AnswerRegradeSubmit,
     PendingGradingItem,
-    CandidateResultResponse,
+    
     ResultReleaseToggle,
     ResultExportItem
 )

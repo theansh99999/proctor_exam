@@ -6,8 +6,7 @@ Handles in-app alerts, email dispatch, preferences, automated lifecycle events,
 examiner announcements, scheduled reminders, idempotency, and audit logging.
 """
 from typing import Optional, List, Dict, Any, Set, Tuple
-from datetime import datetime, timedelta
-import json
+from datetime import datetime
 import uuid
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, func, and_, or_

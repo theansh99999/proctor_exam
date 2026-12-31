@@ -10,14 +10,14 @@ FastAPI endpoints for:
 6. Downloadable CSV and JSON Reports
 Strictly enforces RBAC, organization boundaries, and candidate privacy.
 """
-from typing import List, Dict, Any, Optional
+from typing import List,   Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Response
 from sqlalchemy.orm import Session
 
 import database, models, auth
 from modules.analytics.schemas import (
     ExaminerDashboardMetrics,
-    AssessmentFilterParams,
+    
     CandidatePerformanceSummary,
     AssessmentAnalyticsDetail,
     QuestionAccuracyItem,
