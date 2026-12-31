@@ -1542,3 +1542,32 @@ not a module, no static CDN import at load time, the face detector is optional,
 the retry queue exists with its `online` listener and `localStorage` persistence,
 and the exam controls are present. Suites re-run green: candidate engine (12),
 e2e acceptance (1), proctoring (12).
+
+## Cycle 39 (continued) - the teacher live monitor in a real browser
+
+Two browser tabs: a teacher on `/teacher/exam/{id}/monitor`, a candidate posting a
+violation through the real ingest route.
+
+- **The socket works end to end in a browser.** The page opens
+  `ws://<host>/ws/teacher/1`, receives the `{"type":"subscribed"}` frame (and
+  ignores it - the guard from cycle 38 holds in a real page, no bogus toast), then
+  receives the `cheat_alert` frame and renders the violation card: "🚩 Student 39,
+  MEDIUM, switched tabs during the exam, LIVE". No page errors, no console errors
+  from the page's own code.
+- **C39-3 (S2, fixed) a new attempt inherited the previous attempt's integrity
+  score.** That card read **Integrity: 9%** after a single tab switch on a fresh
+  attempt. The score is computed from `CheatFlag` rows filtered by exam and
+  student only - not by attempt - so six violations from attempt 1 were scored
+  into attempt 2, and the auto-submit and warning thresholds read the same
+  history. A student on a second attempt would have been warned and potentially
+  auto-submitted before doing anything. Flags are now scoped to the attempt
+  (`flags_for_attempt`), in both the ingest path and the review recompute; flags
+  with no session id (created before that column was populated) still count, which
+  errs toward a stricter score rather than a falsely clean one. Regression test:
+  with six critical flags on attempt 1, a fresh attempt 2 now scores above 50
+  rather than 9.
+
+Tests: `testing/test_phase39_attempt_integrity.py`, 2 tests - the flag query is
+attempt-scoped, and a new attempt is not scored from the previous one. Suites
+re-run green: proctoring (12), proctoring detection (5), proctoring service (16),
+websocket split (12).

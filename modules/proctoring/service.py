@@ -24,6 +24,7 @@ from typing import Optional, List, Dict, Any, Tuple
 
 from datetime import timedelta
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from fastapi import HTTPException
@@ -100,6 +101,30 @@ DEFAULT_EVENT_SEVERITY = {
 
 }
 
+
+
+def flags_for_attempt(db: Session, exam_id: int, student_id: int, exam_session_id) -> List[models.CheatFlag]:
+    """
+    The flags that belong to one attempt.
+
+    Integrity is scored from these, so the scope matters: filtering by exam and
+    student alone carried the flags of a previous attempt into the next one, and a
+    candidate starting attempt 2 saw an integrity score of 9% and a risk level
+    built from attempt 1. Flags created before the session column existed have no
+    session id and are still counted, which is the conservative direction.
+    """
+    query = db.query(models.CheatFlag).filter(
+        models.CheatFlag.exam_id == exam_id,
+        models.CheatFlag.student_id == student_id,
+    )
+    if exam_session_id is not None:
+        query = query.filter(
+            or_(
+                models.CheatFlag.exam_session_id == exam_session_id,
+                models.CheatFlag.exam_session_id.is_(None),
+            )
+        )
+    return query.all()
 
 
 class ProctoringService:
@@ -636,13 +661,7 @@ class ProctoringService:
 
         if exam_session:
 
-            all_flags = db.query(models.CheatFlag).filter_by(
-
-                exam_id=exam.id,
-
-                student_id=candidate.id
-
-            ).all()
+            all_flags = flags_for_attempt(db, exam.id, candidate.id, exam_session.id)
 
 
 
@@ -810,7 +829,7 @@ class ProctoringService:
 
                 policy = ProctoringService.get_or_create_policy(db, exam)
 
-                all_flags = db.query(models.CheatFlag).filter_by(exam_id=exam.id, student_id=flag.student_id).all()
+                all_flags = flags_for_attempt(db, exam.id, flag.student_id, flag.exam_session_id)
 
                 score, risk = ProctoringService.calculate_integrity_score(all_flags, policy)
 
