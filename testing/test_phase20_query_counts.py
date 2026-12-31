@@ -73,7 +73,8 @@ class TestQueryCounts(unittest.TestCase):
         cleanup_test_db()
 
     def _add_students(self, count):
-        for i in range(count):
+        offset = self.db.query(models.Submission).filter_by(exam_id=self.exam.id).count()
+        for i in range(offset, offset + count):
             student = models.User(email=f"qc{i}@example.com", name=f"QC Student {i}", role="student",
                                   organization_id=self.org.id,
                                   password_hash=auth.get_password_hash("Pass123!"))
