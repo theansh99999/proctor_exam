@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token_for_request(request) }}">
     <title>Exam Proctoring System</title>
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -10,6 +11,32 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- Custom CSS -->
     <link rel="stylesheet" href="/static/style.css">
+
+    <!-- CSRF: every same-origin state-changing fetch carries the token, so the
+         JSON endpoints can require it even when the request authenticates by
+         the session cookie. -->
+    <script>
+        (function () {
+            const meta = document.querySelector('meta[name="csrf-token"]');
+            const token = meta ? meta.getAttribute('content') : '';
+            if (!token || !window.fetch) return;
+            const originalFetch = window.fetch.bind(window);
+            window.fetch = function (input, init) {
+                const options = Object.assign({}, init || {});
+                const method = (options.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
+                if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+                    const url = typeof input === 'string' ? input : (input && input.url) || '';
+                    const sameOrigin = !/^https?:\/\//i.test(url) || url.startsWith(window.location.origin);
+                    if (sameOrigin) {
+                        const headers = new Headers(options.headers || (typeof input === 'object' ? input.headers : undefined) || {});
+                        if (!headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', token);
+                        options.headers = headers;
+                    }
+                }
+                return originalFetch(input, options);
+            };
+        })();
+    </script>
 
     <!-- Theme Switch Script -->
     <script>

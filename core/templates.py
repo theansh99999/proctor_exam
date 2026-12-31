@@ -30,10 +30,25 @@ def script_json(value) -> str:
         .replace("\u2029", "\\u2029")
     )
 
+def csrf_token_for_request(request) -> str:
+    """
+    CSRF token for the page that is being rendered.
+
+    The JSON endpoints authenticate with the same session cookie the pages use,
+    so a page needs a token it can send back in an X-CSRF-Token header. The token
+    is signed and bound to the session (see csrf.py).
+    """
+    if request is None:
+        return ""
+    from csrf import generate_csrf_token
+    return generate_csrf_token(request)
+
+
 templates = Jinja2Templates(directory="templates")
 templates.env.globals["get_dashboard_url"] = get_dashboard_url
 templates.env.globals["get_role_display_name"] = get_role_display_name
 # Timestamps arrive naive from SQLite and aware from PostgreSQL; compare them
 # through one helper so a template never mixes the two.
 templates.env.globals["to_utc"] = to_utc
+templates.env.globals["csrf_token_for_request"] = csrf_token_for_request
 templates.env.filters["script_json"] = script_json

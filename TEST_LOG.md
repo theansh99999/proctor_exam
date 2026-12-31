@@ -338,6 +338,38 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 12 - CSRF on the JSON API, enforced
+
+C11-3 is now a fix instead of a decision, because it can be done without
+touching the pages one by one.
+
+- `core/csrf_middleware.py`: a state-changing request (`POST`, `PUT`, `PATCH`,
+  `DELETE`) on an `/api...` path that authenticates through the `access_token`
+  cookie and carries no `Authorization` header must now present a valid CSRF
+  token, or it gets 403 with a JSON detail. Bearer clients are untouched: they do
+  not depend on a cookie, so a cross-site page cannot ride them. HTML form routes
+  keep their existing per-route `csrf_protect`, which already covers login and
+  register.
+- `templates/base.html`: the page exposes the signed, session-bound token in a
+  `csrf-token` meta tag (Jinja global `csrf_token_for_request` in
+  `core/templates.py`) and wraps `window.fetch` so every same-origin
+  state-changing request carries it. One place to change instead of the 17
+  `fetch` calls across 9 templates.
+
+Verified on a real server, not just in the test client: signed in through the
+form, the dashboard carries the meta token, the same cookie POST is 403 without
+the header and 200 with it. `testing/test_phase27_csrf_api.py` covers all four
+cases (refused without a token, accepted with the page token, bearer unaffected,
+reads unaffected). Affected suites re-run green: phase 2, 10, 19, 22, 23, 24, 26,
+role navigation.
+
+Still open from this cycle's list: audit-log completeness, upload validation,
+backup and restore, upgrade on a populated database, the timing edges, the
+remaining medium and low items, and the teacher-dashboard render cost (measured
+as the slowest call at every load level, not yet optimised).
+
+---
+
 ## Cycle 11 - IDOR, privilege escalation, mass assignment, CSRF
 
 Method: two organizations seeded on PostgreSQL, each with a teacher, an org admin
@@ -361,8 +393,8 @@ session for the CSRF check.
   `organization_id` = org A, `group_id` = org B's group). Fixed: the group has to
   belong to the teacher and their organization, else 403. Verified on the real
   server: 403 and no row created.
-- **C11-3 (Medium, needs a decision) The JSON API trusts a cookie and needs no
-  CSRF token.** `access_token` is set `httponly, samesite="lax"` and a
+- **C11-3 (Medium, superseded by cycle 12) The JSON API trusts a cookie and
+  needs no CSRF token.** `access_token` is set `httponly, samesite="lax"` and a
   cookie-authenticated `POST /teacher/api/create_exam` with no CSRF token
   succeeded. `SameSite=Lax` means a cross-site form POST does not carry the
   cookie, so this is not exploitable in a current browser; it becomes one the

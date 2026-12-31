@@ -111,6 +111,10 @@ app.add_middleware(
 from core.maintenance import MaintenanceMiddleware
 app.add_middleware(MaintenanceMiddleware)
 
+# 6. CSRF for cookie-authenticated API writes (pages send the token automatically)
+from core.csrf_middleware import CSRFMiddleware
+app.add_middleware(CSRFMiddleware)
+
 # ── Health & Observability Router ─────────────────────────────────────────────
 app.include_router(health_router)
 
