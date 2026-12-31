@@ -9,7 +9,8 @@
         </p>
     </div>
     <form method="GET" action="/admin/results" class="d-flex gap-2">
-        <select name="teacher_id" class="form-select" onchange="this.form.submit()">
+        <select name="teacher_id" class="form-select" aria-label="Filter results by teacher"
+                onchange="this.form.submit()">
             <option value="">All teachers</option>
             {% for t in teacher_list %}
             <option value="{{ t.id }}" {% if current_teacher_id == t.id %}selected{% endif %}>{{ t.name }}</option>

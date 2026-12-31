@@ -111,6 +111,29 @@ head can reset a user's password from user administration, but a teacher or
 candidate who forgets theirs has no route back in. Product decision (needs an
 email flow), logged for Ansh.
 
+## Cycle 3 - proctoring, flags, analytics, exports
+
+18 cases, all pass, no defects found. Worth recording because it is the part a
+placement interviewer would poke at: every event type ingests with the right
+severity (tab switch and looking away medium, multiple faces and phone high,
+copy paste low); an identical event inside four seconds is debounced; an event
+for a detection the examiner switched off is stored as ignored and does not
+penalise; the teacher live view and the proctoring service's own endpoint agree
+on the candidate list; marking a flag legitimate recovers the integrity score
+(53 to 60 in the run); an examiner from another organization gets 403 on live
+status; the examiner summary and all three CSV reports return data; and an
+organization with no data returns an empty summary rather than an error.
+
+## Cycle 4 - accessibility basics on the new screens
+
+| # | Sev | Case | Finding | Status |
+|---|-----|------|---------|--------|
+| 4.1 | S3 | Form labels associated with their control | 11 labels on the exam settings page and the two on the bulk import modal had no `for`; the new results filter select had no accessible name | Fixed |
+| 4.2 | - | Document language, viewport, close buttons | Present | Pass |
+
+Static checks only: contrast, focus order and keyboard traps need a real browser
+session and were not verified.
+
 ### Not covered yet in this cycle
 Password reset, session expiry mid-exam, XSS in free-text answers, huge uploads,
 unicode and emoji in names, mobile layout, accessibility, observability, setup
