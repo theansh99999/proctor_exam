@@ -75,7 +75,13 @@ class ProctoringMonitorService:
         return result
 
     @staticmethod
-    def live_status(db: Session, exam_id: int, viewer: models.User) -> Dict[str, Any]:
+    def live_status(
+        db: Session,
+        exam_id: int,
+        viewer: models.User,
+        page: int = 1,
+        page_size: int = 100,
+    ) -> Dict[str, Any]:
         """Live monitoring payload built from the service's own tables."""
         exam = db.query(models.Exam).filter_by(id=exam_id).first()
         if not exam:
@@ -89,7 +95,7 @@ class ProctoringMonitorService:
                 )
 
         store.sync_sessions_from_core(db, exam_id)
-        snapshot = store.live_snapshot(db, exam_id)
+        snapshot = store.live_snapshot(db, exam_id, page=page, page_size=page_size)
         # get_or_create, not a bare query: the monolith's live payload always
         # carried a policy (it created the category default on first read), and
         # an examiner UI reads those keys. Returning None here made the same

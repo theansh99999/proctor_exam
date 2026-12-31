@@ -46,6 +46,8 @@ class ProctoringClient:
         db=None,
         viewer=None,
         token: Optional[str] = None,
+        page: int = 1,
+        page_size: int = 100,
     ) -> Dict[str, Any]:
         raise NotImplementedError
 
@@ -56,9 +58,13 @@ class ProctoringClient:
         db=None,
         viewer=None,
         token: Optional[str] = None,
+        page: int = 1,
+        page_size: int = 100,
     ) -> Dict[str, Any]:
         """Async twin of live_status, for routes that are already async."""
-        return self.live_status(exam_id=exam_id, db=db, viewer=viewer, token=token)
+        return self.live_status(
+            exam_id=exam_id, db=db, viewer=viewer, token=token, page=page, page_size=page_size
+        )
 
 
 class EmbeddedProctoringClient(ProctoringClient):
@@ -68,8 +74,8 @@ class EmbeddedProctoringClient(ProctoringClient):
         event_in = payload if isinstance(payload, ProctoringEventIngest) else ProctoringEventIngest(**payload)
         return await ProctoringMonitorService.ingest_event(db, candidate, event_in)
 
-    def live_status(self, *, exam_id, db=None, viewer=None, token=None):
-        return ProctoringMonitorService.live_status(db, exam_id, viewer)
+    def live_status(self, *, exam_id, db=None, viewer=None, token=None, page=1, page_size=100):
+        return ProctoringMonitorService.live_status(db, exam_id, viewer, page=page, page_size=page_size)
 
 
 class RemoteProctoringClient(ProctoringClient):
@@ -105,8 +111,10 @@ class RemoteProctoringClient(ProctoringClient):
         body = payload.model_dump() if isinstance(payload, ProctoringEventIngest) else dict(payload)
         return await self._request("POST", "/events", token, json_body=body)
 
-    async def live_status_async(self, *, exam_id, db=None, viewer=None, token=None):
-        return await self._request("GET", f"/live/{exam_id}", token)
+    async def live_status_async(self, *, exam_id, db=None, viewer=None, token=None, page=1, page_size=100):
+        return await self._request(
+            "GET", f"/live/{exam_id}?page={page}&page_size={page_size}", token
+        )
 
     def live_status(self, *, exam_id, db=None, viewer=None, token=None):
         # Sync callers in the monolith expect a plain dict; run the request on a

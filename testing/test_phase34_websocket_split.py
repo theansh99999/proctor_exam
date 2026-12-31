@@ -48,11 +48,12 @@ class _RecordingClient(ProctoringClient):
         self.ingest_calls.append({"payload": payload, "candidate": candidate, "token": token})
         return {"status": "logged", "flag_id": 1}
 
-    def live_status(self, *, exam_id, db=None, viewer=None, token=None):
+    def live_status(self, *, exam_id, db=None, viewer=None, token=None, page=1, page_size=100):
         raise AssertionError("live_status (sync) should not be used by an async route")
 
-    async def live_status_async(self, *, exam_id, db=None, viewer=None, token=None):
-        self.live_calls.append({"exam_id": exam_id, "viewer": viewer, "token": token})
+    async def live_status_async(self, *, exam_id, db=None, viewer=None, token=None, page=1, page_size=100):
+        self.live_calls.append({"exam_id": exam_id, "viewer": viewer, "token": token,
+                                "page": page, "page_size": page_size})
         return {"exam_id": exam_id, "source": "proctoring_service", "active_candidates": []}
 
 
@@ -223,7 +224,7 @@ class TestRemoteClientLiveStatus(unittest.TestCase):
             )
         self.assertEqual(result["source"], "proctoring_service")
         self.assertEqual(captured["method"], "GET")
-        self.assertEqual(captured["url"], "http://proctor.example/live/7")
+        self.assertEqual(captured["url"], "http://proctor.example/live/7?page=1&page_size=100")
         self.assertEqual(captured["headers"]["Authorization"], "Bearer tok-123")
 
     def test_sync_live_status_refuses_a_running_event_loop(self):

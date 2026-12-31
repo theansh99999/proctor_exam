@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Request, Depends, Form, File, UploadFile, BackgroundTasks, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, joinedload
 from typing import Optional
 import models, database, auth, email_service
@@ -128,6 +128,26 @@ def _audit(db, current_user, action, entity_type, entity_id=None, request=None, 
 
 # ── Helper Function for Score Calculation ──────────────────────────────────────
 
+def _page_window(page: int, total_pages: int, span: int = 2):
+    """Page numbers to render, with None standing for an ellipsis.
+
+    Bounded on purpose: a 1,000-page cohort must not put 1,000 links in the page.
+    """
+    if total_pages <= 1:
+        return []
+    wanted = {1, total_pages}
+    wanted.update(range(max(1, page - span), min(total_pages, page + span) + 1))
+    numbers = sorted(n for n in wanted if 1 <= n <= total_pages)
+    window = []
+    previous = 0
+    for n in numbers:
+        if previous and n - previous > 1:
+            window.append(None)
+        window.append(n)
+        previous = n
+    return window
+
+
 def calculate_exam_max_marks(questions: list, default_marks: float) -> float:
 
     """
@@ -158,7 +178,7 @@ def calculate_exam_max_marks(questions: list, default_marks: float) -> float:
 
 @router.get("/dashboard", response_class=HTMLResponse)
 
-def dashboard(request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def dashboard(request: Request, students_page: int = 1, students_page_size: int = 5, students_q: str = "", db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     groups = _my_groups(db, current_user)
 
@@ -414,18 +434,65 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
     # the platform, across every organization (and made the page large for no
     # reason). Membership of one of the teacher's groups is the same rule the
     # student profile page enforces.
-    all_students = (
-        db.query(models.User)
-        .join(models.GroupMember, models.GroupMember.student_email == models.User.email)
-        .filter(
-            models.User.role == "student",
-            models.User.organization_id == current_user.organization_id,
-            models.GroupMember.group_id.in_(group_ids or [0]),
+    # One page of students, not the whole roster: the browser used to receive
+    # every student and hide all but five. The page size matches what the list
+    # showed before (itemsPerPage in the template), so the list looks the same.
+    students_page_size = max(1, min(int(students_page_size or 5), 100))
+
+    students_q = (students_q or "").strip()
+
+    if group_ids:
+
+        # Join on the foreign key, not on the email string: the string join over
+        # a 10,000-member group took 1.7 s. Rows created from an email only
+        # (student_id still null) fall back to the email match.
+        students_query = (
+            db.query(models.User)
+            .join(models.GroupMember, or_(
+                models.GroupMember.student_id == models.User.id,
+                and_(
+                    models.GroupMember.student_id.is_(None),
+                    models.GroupMember.student_email == models.User.email,
+                ),
+            ))
+            .filter(
+                models.User.role == "student",
+                models.User.organization_id == current_user.organization_id,
+                models.GroupMember.group_id.in_(group_ids),
+            )
         )
-        .distinct()
-        .order_by(models.User.id.desc())
-        .all()
-    ) if group_ids else []
+
+        if students_q:
+
+            pattern = f"%{students_q}%"
+
+            students_query = students_query.filter(
+                or_(models.User.name.ilike(pattern), models.User.email.ilike(pattern))
+            )
+
+        students_total = students_query.distinct().count()
+
+        students_total_pages = max(1, (students_total + students_page_size - 1) // students_page_size)
+
+        students_page = max(1, min(int(students_page or 1), students_total_pages))
+
+        all_students = (
+            students_query.distinct()
+            .order_by(models.User.id.desc())
+            .offset((students_page - 1) * students_page_size)
+            .limit(students_page_size)
+            .all()
+        )
+
+    else:
+
+        students_total = 0
+
+        students_total_pages = 1
+
+        students_page = 1
+
+        all_students = []
 
 
 
@@ -463,7 +530,19 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
 
         "recent_alerts": recent_alerts,
 
-        "all_students": all_students
+        "all_students": all_students,
+
+        "students_page": students_page,
+
+        "students_page_size": students_page_size,
+
+        "students_total": students_total,
+
+        "students_total_pages": students_total_pages,
+
+        "students_page_window": _page_window(students_page, students_total_pages),
+
+        "students_q": students_q
 
     })
 
@@ -1259,7 +1338,7 @@ def view_student_profile(
 
 @router.get("/group/{group_id}", response_class=HTMLResponse)
 
-def view_group(group_id: int, request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def view_group(group_id: int, request: Request, page: int = 1, page_size: int = 25, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     group = _owned_group(db, group_id, current_user)
 
@@ -1267,9 +1346,34 @@ def view_group(group_id: int, request: Request, db: Session = Depends(database.g
 
         return RedirectResponse(url="/teacher/dashboard", status_code=302)
 
-    members = db.query(models.GroupMember).filter(models.GroupMember.group_id == group_id).all()
+    # One page of members: a large cohort used to arrive as the whole roster.
+    page_size = max(1, min(int(page_size or 25), 200))
 
-    return templates.TemplateResponse(request=request, name="teacher/group.html", context={"group": group, "members": members, "user": current_user})
+    total_members = db.query(models.GroupMember).filter(models.GroupMember.group_id == group_id).count()
+
+    total_pages = max(1, (total_members + page_size - 1) // page_size)
+
+    page = max(1, min(int(page or 1), total_pages))
+
+    members = (
+        db.query(models.GroupMember)
+        .filter(models.GroupMember.group_id == group_id)
+        .order_by(models.GroupMember.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+
+    return templates.TemplateResponse(request=request, name="teacher/group.html", context={
+        "group": group,
+        "members": members,
+        "user": current_user,
+        "total_members": total_members,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+        "page_window": _page_window(page, total_pages),
+    })
 
 
 
@@ -1915,7 +2019,7 @@ import json
 
 @router.get("/exam/{exam_id}/submissions", response_class=HTMLResponse)
 
-def view_submissions(exam_id: int, request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def view_submissions(exam_id: int, request: Request, page: int = 1, page_size: int = 10, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     exam = _owned_exam(db, exam_id, current_user)
 
@@ -2082,13 +2186,61 @@ def view_submissions(exam_id: int, request: Request, db: Session = Depends(datab
 
 
 
+    # Only one page of rows reaches the document. The page used to render every
+    # submission as a card: 61 MB of HTML for a 10,000-candidate assessment.
+    page_size = max(1, min(int(page_size or 10), 200))
+
+    total_submissions = len(submissions)
+
+    total_passed = len(passed_submissions)
+
+    total_failed = len(failed_submissions)
+
+    total_pages = max(1, (total_submissions + page_size - 1) // page_size)
+
+    page = max(1, min(int(page or 1), total_pages))
+
+    start = (page - 1) * page_size
+
+    visible_submissions = submissions[start:start + page_size]
+
+    visible_passed = passed_submissions[start:start + page_size]
+
+    visible_failed = failed_submissions[start:start + page_size]
+
+    passed_pages = max(1, (total_passed + page_size - 1) // page_size)
+
+    failed_pages = max(1, (total_failed + page_size - 1) // page_size)
+
     return templates.TemplateResponse(request=request, name="teacher/submissions.html", context={
 
-        "user": current_user, "exam": exam, "submissions": submissions,
+        "user": current_user, "exam": exam, "submissions": visible_submissions,
 
-        "passed_submissions": passed_submissions,
+        "passed_submissions": visible_passed,
 
-        "failed_submissions": failed_submissions,
+        "failed_submissions": visible_failed,
+
+        "total_submissions": total_submissions,
+
+        "total_passed": total_passed,
+
+        "total_failed": total_failed,
+
+        "page": page,
+
+        "page_size": page_size,
+
+        "total_pages": total_pages,
+
+        "page_window": _page_window(page, total_pages),
+
+        "page_window_passed": _page_window(page, passed_pages),
+
+        "page_window_failed": _page_window(page, failed_pages),
+
+        "passed_pages": passed_pages,
+
+        "failed_pages": failed_pages,
 
         "avg_score": avg_score,
 
@@ -2716,7 +2868,7 @@ def api_edit_exam(
 
 @router.get("/exam/{exam_id}/monitor", response_class=HTMLResponse)
 
-def monitor_exam_live(exam_id: int, request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def monitor_exam_live(exam_id: int, request: Request, page: int = 1, page_size: int = 10, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     exam = _require_owned_exam(db, exam_id, current_user, status_code=403, detail="Not authorized or Exam not found")
 
@@ -2724,7 +2876,14 @@ def monitor_exam_live(exam_id: int, request: Request, db: Session = Depends(data
 
     assigned_count = db.query(models.GroupMember).filter(models.GroupMember.group_id == exam.group_id).count()
 
-    e_subs = db.query(models.Submission).filter(models.Submission.exam_id == exam_id).all()
+    # The candidates come along in the same query, and only one page of rows is
+    # built: the full list was 4.9 MB of HTML at 10,000 submissions.
+    e_subs = (
+        db.query(models.Submission)
+        .options(joinedload(models.Submission.student))
+        .filter(models.Submission.exam_id == exam_id)
+        .all()
+    )
 
     passing_marks = exam.passing_marks or 0
 
@@ -2744,7 +2903,7 @@ def monitor_exam_live(exam_id: int, request: Request, db: Session = Depends(data
 
         live_submissions.append({
 
-            "name": sub.student.name,
+            "name": sub.student.name if sub.student else "Unknown candidate",
 
             "score": round(sub.score, 2),
 
@@ -2755,6 +2914,16 @@ def monitor_exam_live(exam_id: int, request: Request, db: Session = Depends(data
 
 
     live_submissions.sort(key=lambda x: x["score"], reverse=True)
+
+    page_size = max(1, min(int(page_size or 10), 200))
+
+    total_rows = len(live_submissions)
+
+    total_pages = max(1, (total_rows + page_size - 1) // page_size)
+
+    page = max(1, min(int(page or 1), total_pages))
+
+    page_rows = live_submissions[(page - 1) * page_size:(page - 1) * page_size + page_size]
 
 
 
@@ -2772,7 +2941,15 @@ def monitor_exam_live(exam_id: int, request: Request, db: Session = Depends(data
 
         "fail_count": len(e_subs) - pass_c,
 
-        "live_submissions": live_submissions
+        "live_submissions": page_rows,
+
+        "page": page,
+
+        "page_size": page_size,
+
+        "total_pages": total_pages,
+
+        "page_window": _page_window(page, total_pages)
 
     })
 

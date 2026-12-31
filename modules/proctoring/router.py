@@ -117,6 +117,8 @@ async def ingest_proctoring_event(
 async def get_live_monitoring_status(
     exam_id: int,
     request: Request,
+    page: int = 1,
+    page_size: int = 100,
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(auth.require_examiner_api)
 ):
@@ -134,6 +136,8 @@ async def get_live_monitoring_status(
         db=db,
         viewer=current_user,
         token=token or None,
+        page=page,
+        page_size=page_size,
     )
 
 # ── 4. Session Event History & Timeline ───────────────────────────────────────

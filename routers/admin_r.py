@@ -60,10 +60,10 @@ def admin_organizations(
     status: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
+    page_size: int = Query(15, ge=1, le=100),
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(require_admin_ui)
 ):
-    page_size = 15
     orgs, total_count, total_pages = AdminService.list_organizations_paginated(
         db, current_user, status_filter=status, search=search, page=page, page_size=page_size
     )
@@ -94,10 +94,10 @@ def admin_users(
     status: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(require_admin_ui)
 ):
-    page_size = 20
     users, total_count, total_pages = AdminService.list_users_paginated(
         db=db,
         current_user=current_user,
@@ -267,10 +267,10 @@ def admin_audit_logs(
     action: Optional[str] = Query(None),
     entity_type: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(require_admin_ui)
 ):
-    page_size = 25
     logs, total_count, total_pages = AdminService.get_audit_logs_paginated(
         db=db,
         current_user=current_user,

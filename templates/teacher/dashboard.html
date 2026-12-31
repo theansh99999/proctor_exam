@@ -236,9 +236,10 @@
                     <h5 class="fw-bold mb-0">Your Students</h5>
                 </div>
 
-                <div class="mb-3">
-                    <input type="text" id="studentSearchInput" class="form-control bg-body-tertiary border-secondary border-opacity-25" placeholder="🔍 Search students..." onkeyup="filterItems('studentSearchInput', 'students-list')">
-                </div>
+                <form method="get" action="/teacher/dashboard" class="mb-3" id="studentSearchForm">
+                    <input type="hidden" name="students_page" value="1">
+                    <input type="text" id="studentSearchInput" name="students_q" value="{{ students_q }}" class="form-control bg-body-tertiary border-secondary border-opacity-25" placeholder="🔍 Search students..." oninput="debouncedStudentSearch()">
+                </form>
 
                 <div id="students-list" class="d-flex flex-column gap-3 mb-4 pe-2" style="max-height: 400px; overflow-y: auto;">
                     {% for student in all_students %}
@@ -267,8 +268,30 @@
                     </div>
                     {% endfor %}
                 </div>
-                <!-- Pagination -->
-                <div id="students-list-pagination" class="d-flex justify-content-center mt-2 pagination-container"></div>
+                <!-- Pagination (server-side: one page of students per request) -->
+                <div id="students-list-pagination" class="d-flex justify-content-center mt-2 pagination-container">
+                    {% if students_total_pages > 1 %}
+                    <ul class="pagination pagination-sm m-0 border-secondary border-opacity-25 shadow-sm">
+                        <li class="page-item {% if students_page <= 1 %}disabled{% endif %}">
+                            <a class="page-link shadow-none" href="?students_page={{ students_page - 1 }}&students_page_size={{ students_page_size }}{% if students_q %}&students_q={{ students_q|urlencode }}{% endif %}">Prev</a>
+                        </li>
+                        {% for p in students_page_window %}
+                            {% if p is none %}
+                            <li class="page-item disabled"><span class="page-link">…</span></li>
+                            {% else %}
+                            <li class="page-item {% if p == students_page %}active{% endif %}">
+                                <a class="page-link shadow-none" href="?students_page={{ p }}&students_page_size={{ students_page_size }}{% if students_q %}&students_q={{ students_q|urlencode }}{% endif %}">{{ p }}</a>
+                            </li>
+                            {% endif %}
+                        {% endfor %}
+                        <li class="page-item {% if students_page >= students_total_pages %}disabled{% endif %}">
+                            <a class="page-link shadow-none" href="?students_page={{ students_page + 1 }}&students_page_size={{ students_page_size }}{% if students_q %}&students_q={{ students_q|urlencode }}{% endif %}">Next</a>
+                        </li>
+                    </ul>
+                    {% elif students_total > 0 %}
+                    <small class="text-muted">{{ students_total }} student{% if students_total != 1 %}s{% endif %}</small>
+                    {% endif %}
+                </div>
 
                 <button type="button" class="btn btn-primary-custom w-100 py-2 fw-bold shadow-sm d-flex justify-content-center align-items-center mt-2" data-bs-toggle="modal" data-bs-target="#createStudentModal" style="border-radius: 10px; transition: transform 0.2s;">
                     <span class="fs-5 me-2">+</span> Add New Student
@@ -615,9 +638,20 @@
     const itemsPerPage = 5;
     const paginationState = {
         'groups-list': { page: 1 },
-        'students-list': { page: 1 },
         'exams-list': { page: 1 }
     };
+
+    // The students list is paged by the server (the roster can be a whole
+    // cohort), so typing in its search box asks the server instead of hiding
+    // rows that are not in the document.
+    let studentSearchTimer = null;
+    function debouncedStudentSearch() {
+        clearTimeout(studentSearchTimer);
+        studentSearchTimer = setTimeout(function () {
+            const form = document.getElementById('studentSearchForm');
+            if (form) form.submit();
+        }, 350);
+    }
 
     function renderPagination(listId, totalItems) {
         let state = paginationState[listId];
@@ -681,7 +715,6 @@
 
     document.addEventListener("DOMContentLoaded", function() {
         filterItems('groupSearchInput', 'groups-list');
-        filterItems('studentSearchInput', 'students-list');
         filterItems('examSearchInput', 'exams-list');
     });
 </script>

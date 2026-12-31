@@ -314,12 +314,40 @@ def _event_payload(row: ProctoringEvent) -> Dict[str, Any]:
     }
 
 
-def live_snapshot(db: Session, exam_id: int, event_limit: int = 100) -> Dict[str, Any]:
-    """The live monitoring payload: every session plus the newest events."""
+def live_snapshot(
+    db: Session,
+    exam_id: int,
+    event_limit: int = 100,
+    page: int = 1,
+    page_size: int = 100,
+) -> Dict[str, Any]:
+    """The live monitoring payload: one page of sessions plus the newest events.
+
+    Paginated because the payload is the whole cohort otherwise: at 10,000
+    candidates this answered with a 4 MB document that no monitor can draw.
+    """
+    try:
+        page_size = int(page_size or 100)
+    except (TypeError, ValueError):
+        page_size = 100
+    page_size = max(1, min(page_size, 500))
+
+    total_sessions = (
+        db.query(ProctoringSession).filter(ProctoringSession.exam_id == exam_id).count()
+    )
+    total_pages = max(1, (total_sessions + page_size - 1) // page_size)
+    try:
+        page = int(page or 1)
+    except (TypeError, ValueError):
+        page = 1
+    page = max(1, min(page, total_pages))
+
     sessions = (
         db.query(ProctoringSession)
         .filter(ProctoringSession.exam_id == exam_id)
-        .order_by(ProctoringSession.started_at.desc())
+        .order_by(ProctoringSession.started_at.desc(), ProctoringSession.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
         .all()
     )
     events = (
@@ -346,6 +374,10 @@ def live_snapshot(db: Session, exam_id: int, event_limit: int = 100) -> Dict[str
         "source": "proctoring_service",
         "active_candidates": [_session_payload(row, students.get(row.student_id)) for row in sessions],
         "recent_events": [_event_payload(row) for row in events],
-        "total_candidates": len(sessions),
+        "total_candidates": total_sessions,
         "total_violations": total_violations,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+        "has_more": page < total_pages,
     }

@@ -1939,3 +1939,68 @@ Still open for Ansh, unchanged and now measured:
 - The teacher dashboard sends **21.8 MB** at the same size, same cause.
 - live-status sends all 10,000 candidates with no paging. It has an `event_limit`
   for events but none for candidates.
+
+## Cycle 45 - server-side pagination on every cohort-sized list
+
+Cycle 44 left the payloads unbounded: the pages sent every row and the browser
+hid all but a few. Each list now asks the server for one page. The look is
+unchanged - same cards, same table, same pager markup - only the data source
+moved. `page` and `page_size` are query parameters everywhere below, the pager
+links carry them, and the search filter is applied by the server.
+
+| page | before (cycle 44) | after |
+| --- | --- | --- |
+| submissions | 2,157 ms / **61.52 MB** | 400 ms / **0.08 MB** |
+| teacher dashboard | 2,898 ms / **21.83 MB** | 626 ms / **0.06 MB** |
+| live monitor | 3,669 ms / **4.89 MB** | 320 ms / **0.03 MB** |
+| group page | 244 ms / **1.93 MB** | 15 ms / **0.02 MB** |
+| proctoring live-status | 2,585 ms / **4.12 MB** | 1,486 ms / **0.00 MB** (page_size=10) |
+| CSV export | 385 ms / 0.60 MB | 416 ms / 0.60 MB |
+| assessments | 244 ms | 155 ms |
+
+Measured at 10,000 submissions / 100,000 flags on one core, so the latency
+figures are floors.
+
+- **C45-1 (S2, fixed) the submissions page rendered every submission as a card,
+  in three tabs.** 61.5 MB of HTML at 10,000 candidates. Now one page of rows
+  (default 10) per tab, with the tab badges, the header line and the four
+  summary cards reading cohort totals rather than the visible page - the first
+  cut showed "10 submissions" for a 41-candidate exam until that was fixed.
+- **C45-2 (S2, fixed) the dashboard sent the whole student roster.** The list
+  already showed five cards at a time; now the server sends five. The search box
+  became a debounced server query, so it searches the cohort instead of the page
+  it can see.
+- **C45-3 (S2, fixed) the live monitor and the group page rendered every row**
+  (4.9 MB and 1.9 MB at 10,000).
+- **C45-4 (S2, fixed) live-status returned every candidate.** Now paged
+  (default 100, max 500) with `total_candidates`, `total_pages` and `has_more`.
+  The remote client forwards the page parameters.
+- **C45-5 (S2, fixed) the dashboard roster joined members on the email string.**
+  Measured directly: 1,775 ms for a 10,000-member group, 29 ms when joined on
+  `group_members.student_id`. Members created from an email only (student_id
+  null) still match by email. This was most of the dashboard's 4 s after
+  paging.
+- **C45-6 (S3) admin lists already paged** (`/admin/users`, `/admin/organizations`,
+  `/admin/audit-logs`). Added a `page_size` query parameter (1-100, defaults
+  kept at 20/15/25) and carried it through their pager links.
+
+Tests: `testing/test_phase46_pagination.py`, 17 tests - one page of rows reaches
+the document, `page` and `page_size` move through the cohort, a page past the
+end clamps, the tab badges and summary cards show cohort totals, the dashboard
+search filters on the server, an email-only member still appears after the join
+change, live-status bounds its list and reports `has_more`, and the admin list
+service honours `page_size`. Suites re-run green: proctoring (29), grading,
+submissions, results export, teacher ownership, teacher audit (88 total).
+
+Verified in a real browser (Chrome, 1400x900): submissions page 1 and 2, the
+dashboard students card, the group member list and the live monitor table all
+render the same components with a working pager.
+
+Still open for Ansh:
+- live-status is paged but still costs 1.5 s at 10,000 candidates, because every
+  poll re-syncs the whole snapshot from the core session table. A delta sync
+  (only rows whose status or deadline changed) would remove that.
+- The dashboard still loads every submission of every exam to compute its
+  statistics. Bounded by cohort size, not by the page.
+- The submissions chart still carries one label per submission. Small next to
+  the old HTML, but it grows with the cohort.

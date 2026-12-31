@@ -20,7 +20,7 @@
             <p class="text-muted mb-0 small">
                 📅 {{ exam.start_time.strftime('%b %d, %Y') }} &nbsp;·&nbsp;
                 ⏱ {{ exam.duration_minutes }} mins &nbsp;·&nbsp;
-                👥 {{ submissions|length }} submission{{ 's' if submissions|length != 1 }}
+                👥 {{ total_submissions }} submission{{ 's' if total_submissions != 1 }}
             </p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
@@ -40,21 +40,21 @@
         <div class="card glass-card text-center h-100 p-3 border-0">
             <span class="fs-1 mb-1">📝</span>
             <h5 class="text-muted mb-1" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px;">Total Submissions</h5>
-            <h2 class="fw-bold text-primary display-5 mb-0">{{ submissions|length }}</h2>
+            <h2 class="fw-bold text-primary display-5 mb-0">{{ total_submissions }}</h2>
         </div>
     </div>
     <div class="col-md-3">
         <div class="card glass-card text-center h-100 p-3 border-0">
             <span class="fs-1 mb-1">✅</span>
             <h5 class="text-muted mb-1" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px;">Passed</h5>
-            <h2 class="fw-bold text-success display-5 mb-0">{{ passed_submissions|length }}</h2>
+            <h2 class="fw-bold text-success display-5 mb-0">{{ total_passed }}</h2>
         </div>
     </div>
     <div class="col-md-3">
         <div class="card glass-card text-center h-100 p-3 border-0">
             <span class="fs-1 mb-1">❌</span>
             <h5 class="text-muted mb-1" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px;">Failed</h5>
-            <h2 class="fw-bold text-danger display-5 mb-0">{{ failed_submissions|length }}</h2>
+            <h2 class="fw-bold text-danger display-5 mb-0">{{ total_failed }}</h2>
         </div>
     </div>
     <div class="col-md-3">
@@ -67,7 +67,7 @@
 </div>
 
 <!-- Charts + Analysis Row -->
-{% if submissions|length > 0 %}
+{% if total_submissions > 0 %}
 <div class="row g-3 mb-4">
     <!-- Pass vs Fail Pie Chart -->
     <div class="col-md-4">
@@ -175,23 +175,47 @@
 
 
 
+{% macro pager(window, total_pages) %}
+{% if total_pages > 1 %}
+<div class="d-flex justify-content-center mt-3">
+    <ul class="pagination pagination-sm m-0 border-secondary border-opacity-25 shadow-sm">
+        <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+            <a class="page-link shadow-none" href="?page={{ page - 1 }}&page_size={{ page_size }}">Prev</a>
+        </li>
+        {% for p in window %}
+            {% if p is none %}
+            <li class="page-item disabled"><span class="page-link">…</span></li>
+            {% else %}
+            <li class="page-item {% if p == page %}active{% endif %}">
+                <a class="page-link shadow-none" href="?page={{ p }}&page_size={{ page_size }}">{{ p }}</a>
+            </li>
+            {% endif %}
+        {% endfor %}
+        <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+            <a class="page-link shadow-none" href="?page={{ page + 1 }}&page_size={{ page_size }}">Next</a>
+        </li>
+    </ul>
+</div>
+{% endif %}
+{% endmacro %}
+
 <!-- Submissions Tabs -->
 <div class="card glass-card mb-5 border-0 shadow-sm">
     <div class="card-body p-4">
         <ul class="nav nav-tabs mb-4" id="submissionTabs">
             <li class="nav-item">
                 <button class="nav-link active fw-bold" data-bs-toggle="tab" data-bs-target="#allTab">
-                    All <span class="badge bg-secondary ms-1">{{ submissions|length }}</span>
+                    All <span class="badge bg-secondary ms-1">{{ total_submissions }}</span>
                 </button>
             </li>
             <li class="nav-item">
                 <button class="nav-link fw-bold text-success" data-bs-toggle="tab" data-bs-target="#passedTab">
-                    Passed <span class="badge bg-success ms-1">{{ passed_submissions|length }}</span>
+                    Passed <span class="badge bg-success ms-1">{{ total_passed }}</span>
                 </button>
             </li>
             <li class="nav-item">
                 <button class="nav-link fw-bold text-danger" data-bs-toggle="tab" data-bs-target="#failedTab">
-                    Failed <span class="badge bg-danger ms-1">{{ failed_submissions|length }}</span>
+                    Failed <span class="badge bg-danger ms-1">{{ total_failed }}</span>
                 </button>
             </li>
         </ul>
@@ -210,6 +234,7 @@
                     </div>
                     {% endfor %}
                 </div>
+                {{ pager(page_window, total_pages) }}
             </div>
 
             <!-- Passed Tab -->
@@ -224,6 +249,7 @@
                     </div>
                     {% endfor %}
                 </div>
+                {{ pager(page_window_passed, passed_pages) }}
             </div>
 
             <!-- Failed Tab -->
@@ -238,6 +264,7 @@
                     </div>
                     {% endfor %}
                 </div>
+                {{ pager(page_window_failed, failed_pages) }}
             </div>
         </div>
     </div>
@@ -294,11 +321,11 @@
         }
     }
 </script>
-{% if submissions|length > 0 %}
+{% if total_submissions > 0 %}
 <script src="/static/vendor/chartjs/chart.umd.min.js"></script>
 <script>
-    const passCount = {{ passed_submissions|length }};
-    const failCount = {{ failed_submissions|length }};
+    const passCount = {{ total_passed }};
+    const failCount = {{ total_failed }};
 
     // --- Pass vs Fail Doughnut Chart ---
     const pieCtx = document.getElementById('pieChart').getContext('2d');

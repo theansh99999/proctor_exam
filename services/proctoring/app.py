@@ -74,10 +74,14 @@ def create_proctoring_app() -> FastAPI:
     @app.get("/live/{exam_id}")
     def live_status(
         exam_id: int,
+        page: int = 1,
+        page_size: int = 100,
         db: Session = Depends(database.get_db),
         current_user: models.User = Depends(auth.require_examiner_api),
     ):
-        return ProctoringMonitorService.live_status(db, exam_id, current_user)
+        return ProctoringMonitorService.live_status(
+            db, exam_id, current_user, page=page, page_size=page_size
+        )
 
     @app.websocket("/ws/{teacher_id}")
     async def teacher_socket(websocket: WebSocket, teacher_id: int):
