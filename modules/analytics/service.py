@@ -23,6 +23,26 @@ import models
 from time_utils import utc_now, to_utc, to_utc_iso
 
 
+
+# Roles that create and own assessments. They see their own work, not every
+# assessment in the organization; org_admin is the organization head and does
+# see the whole organization. hr carries the same powers as a teacher.
+TEACHER_LEVEL_ROLES = {"teacher", "examiner", "hr"}
+
+
+def _can_view_exam(user: models.User, exam: models.Exam) -> bool:
+    """Whether this user may read one assessment's analytics and results."""
+    role = (getattr(user, "role", "") or "").lower()
+    if role == "super_admin":
+        return True
+    if user.organization_id and exam.organization_id and user.organization_id != exam.organization_id:
+        return False
+    if role == "org_admin":
+        return True
+    group = getattr(exam, "group", None)
+    return exam.creator_id == user.id or getattr(group, "teacher_id", None) == user.id
+
+
 class AnalyticsService:
 
     # =========================================================================
@@ -47,7 +67,9 @@ class AnalyticsService:
         if examiner.role != "super_admin":
             if examiner.organization_id:
                 query = query.filter(models.Exam.organization_id == examiner.organization_id)
-            else:
+            if (examiner.role or "").lower() != "org_admin":
+                # Teacher-level roles see only assessments they own: created by
+                # them or belonging to one of their groups.
                 query = query.filter(
                     (models.Exam.creator_id == examiner.id) |
                     (models.Exam.group.has(teacher_id=examiner.id))
@@ -343,9 +365,8 @@ class AnalyticsService:
             raise HTTPException(status_code=404, detail="Assessment not found")
 
         # Scoping validation
-        if requesting_user.role != "super_admin":
-            if requesting_user.organization_id and exam.organization_id and requesting_user.organization_id != exam.organization_id:
-                raise HTTPException(status_code=403, detail="Not authorized to access another organization's assessment")
+        if not _can_view_exam(requesting_user, exam):
+            raise HTTPException(status_code=403, detail="Not authorized to view this assessment")
 
         # Candidate participation counts
         assigned_count = db.query(distinct(models.AssessmentAssignment.candidate_id)).filter_by(
@@ -706,9 +727,8 @@ class AnalyticsService:
         if not exam:
             raise HTTPException(status_code=404, detail="Assessment not found")
 
-        if current_user.role != "super_admin":
-            if current_user.organization_id and exam.organization_id and current_user.organization_id != exam.organization_id:
-                raise HTTPException(status_code=403, detail="Not authorized for another organization")
+        if not _can_view_exam(current_user, exam):
+            raise HTTPException(status_code=403, detail="Not authorized to view this assessment")
 
         results = db.query(models.ExamResult).filter_by(exam_id=exam.id).all()
 
