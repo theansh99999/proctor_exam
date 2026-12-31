@@ -134,6 +134,19 @@ organization with no data returns an empty summary rather than an error.
 Static checks only: contrast, focus order and keyboard traps need a real browser
 session and were not verified.
 
+## Cycle 5 - session expiry and error paths
+
+| # | Sev | Case | Expected | Actual | Status |
+|---|-----|------|----------|--------|--------|
+| 5.1 | - | Expired token opens the exam page | Redirect to login | 303 to /login | Pass |
+| 5.2 | - | Expired token saves an answer | 401 | 401 | Pass |
+| 5.3 | - | Unknown exam id, teacher submissions page | Clean 404 or redirect | 302 to dashboard | Pass |
+| 5.4 | - | Unknown exam id, candidate exam page | Clean 404 | 404 | Pass |
+| 5.5 | ? | Five simultaneous submits for one candidate | One submission | Test inconclusive: the in-process test client could not run the requests concurrently, so nothing was submitted | Re-test against a real server next cycle |
+
+Nothing was changed in this cycle. The concurrency case needs the real-server
+harness from the capacity run, not the in-process client.
+
 ### Not covered yet in this cycle
 Password reset, session expiry mid-exam, XSS in free-text answers, huge uploads,
 unicode and emoji in names, mobile layout, accessibility, observability, setup
