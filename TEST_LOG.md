@@ -1,0 +1,82 @@
+# Test log - ExamProctor branch `proctoring-service-split`
+
+Living record of the test-and-fix loop. Every entry names the area, the severity,
+how to reproduce it, what was expected, what actually happened, and the commit
+that fixed it. Anything marked OPEN is either not yet fixed or waiting on a
+decision from Ansh.
+
+Severity: **S1** blocks a demo or an exam, **S2** wrong behaviour or data,
+**S3** rough edge, **S4** cosmetic.
+
+Branch state: everything below is committed to `proctoring-service-split`.
+Nothing has been pushed to `main` and nothing has been deployed.
+
+---
+
+## Cycle 0 - baseline rounds (before this log existed)
+
+These were found while building the proctoring split and the first weakness
+pass. They are recorded here so the log is complete.
+
+| # | Sev | Area | Finding | Status |
+|---|-----|------|---------|--------|
+| 0.1 | S1 | Teacher dashboard | 500 on every load when exam timestamps came back naive (SQLite); template compared naive and aware datetimes | Fixed `6848d7d` |
+| 0.2 | S1 | Candidate flags | 500 for every role: Jinja test `is not None` does not exist | Fixed `6848d7d` |
+| 0.3 | S1 | Rate limiting | Keyed on the socket address, so behind a proxy every user shared one 200/min budget; a class starting an exam would be 429ed in seconds (observed: 2088/2220 responses at 25 clients) | Fixed `b852f2c` |
+| 0.4 | S2 | Blueprints API | `/api/v1/assessments/blueprints` 500: router passed filters the service did not accept | Fixed `6848d7d` |
+| 0.5 | S2 | Activity monitoring | `/admin/activity` 500 for the org head; the integration-failure panel joined a non-existent relationship, filtered a status the model never writes, and read the wrong column, so it could never show a failure | Fixed `6848d7d` |
+| 0.6 | S2 | `/run-tests` | Reachable in production; one GET runs the whole suite synchronously in a worker (DoS + results leak) | Fixed `6848d7d` |
+| 0.7 | S2 | Performance | Teacher dashboard issued 111 queries for 20 exams / 100 students (`GroupMember.email` dereferences the student relationship per row) | Fixed `156f3b8`, guard `b7552bf` |
+| 0.8 | S2 | Performance | Submissions page issued 130 queries for 100 candidates (lazy load + per-row flag count) | Fixed `47ede14`, guard `b7552bf` |
+| 0.9 | S2 | Authorization | Teacher analytics API returned every assessment in the organization instead of the teacher's own | Fixed `8059df2` |
+| 0.10 | S2 | Roles | No HR role; product decision is HR at the teacher permission level | Added `438b1cd` |
+
+---
+
+## Cycle 1 - route sweep across all five roles (in progress)
+
+Method: a script hits every GET route as super admin, org head, teacher, HR and
+candidate against a seeded database and reports anything that is not a redirect
+or an expected 403. 204 non-2xx responses, 163 of which are correct role
+denials. 17 hard failures, all fixed above except the two health-probe rows,
+which are an artefact of the test harness (in-memory SQLite) rather than a
+defect.
+
+Coverage so far: role separation (good), tenant isolation on the pages that
+matter (good), empty states (no crashes), error handling (four 500s found and
+fixed).
+
+Not yet covered by this cycle: auth and session edge cases, password reset,
+double submits, XSS and CSRF beyond the existing tests, mobile layout,
+accessibility, observability, setup docs.
+
+---
+
+## Capacity measurements
+
+Conditions: local PostgreSQL 14, one uvicorn worker, 200 students, 5 exams, 100
+submissions, mixed read/write workload, rate limiter off, 2 vCPU sandbox.
+
+| Concurrency | Throughput | p50 | p95 | p99 | Errors |
+|---|---|---|---|---|---|
+| 10 | 67 rps | 104-176 ms | 240-388 ms | ~394 ms | 0 |
+| 25 | 62 rps | 306-480 ms | 521-724 ms | ~770 ms | 0 |
+| 50 | 50 rps | 843-1007 ms | 1156-2599 ms | ~2717 ms | 0 |
+| 100 | 2 rps | 1094 ms (ingest only) | - | - | 0 |
+
+First bottleneck: the single Python worker. Not covered: WebSocket traffic,
+Redis fan-out, file uploads, email, ServiceNow sync, multi-worker runs, Render's
+hardware.
+
+---
+
+## Waiting on Ansh (do not do unilaterally)
+
+1. Background worker for email, ServiceNow sync and auto-finalization.
+2. Server-side pagination for submissions, users and results tables.
+3. Composite indexes for the hot paths.
+4. Auth lookup caching in Redis.
+5. Trusted-proxy configuration for uvicorn/gunicorn (needed for the rate-limit
+   fix to be effective in production).
+6. Alembic instead of the hand-rolled migration runner.
+7. Pool sizing per worker / pgbouncer if worker count grows.
