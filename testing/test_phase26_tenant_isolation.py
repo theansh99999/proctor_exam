@@ -102,6 +102,13 @@ class TestTeacherTenantIsolation(unittest.TestCase):
         planted = self.db.query(models.Exam).filter_by(group_id=self.beta["group"]).first()
         self.assertIsNone(planted)
 
+    def test_dashboard_does_not_list_another_orgs_students(self):
+        response = self.client.get("/teacher/dashboard", headers=self._headers(self.alpha))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(self.alpha["student"].email, response.text)
+        self.assertNotIn(self.beta["student"].email, response.text)
+        self.assertNotIn(self.beta["outsider"].email, response.text)
+
     def test_teacher_can_create_an_exam_in_their_own_group(self):
         response = self.client.post("/teacher/api/create_exam", json=_exam_payload(self.alpha["group"]),
                                     headers=self._headers(self.alpha))

@@ -330,7 +330,22 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
 
     recent_alerts.sort(key=lambda x: x["timestamp"], reverse=True)
 
-    all_students = db.query(models.User).filter(models.User.role == "student").order_by(models.User.id.desc()).all()
+    # Only this teacher's own students: the query used to return every student on
+    # the platform, across every organization (and made the page large for no
+    # reason). Membership of one of the teacher's groups is the same rule the
+    # student profile page enforces.
+    all_students = (
+        db.query(models.User)
+        .join(models.GroupMember, models.GroupMember.student_email == models.User.email)
+        .filter(
+            models.User.role == "student",
+            models.User.organization_id == current_user.organization_id,
+            models.GroupMember.group_id.in_(group_ids or [0]),
+        )
+        .distinct()
+        .order_by(models.User.id.desc())
+        .all()
+    ) if group_ids else []
 
 
 

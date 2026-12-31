@@ -338,6 +338,37 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 15 - teacher dashboard: measured, and a tenant leak found in it
+
+Measured on PostgreSQL with the load dataset (200 students, 5 exams, 100
+submissions), in-process client, SQL statement counting through a SQLAlchemy
+event listener, median of six requests:
+
+| Metric | Before | After |
+|---|---|---|
+| SQL statements per request | 11 | 11 |
+| Server-side render time (median) | 17.9 ms | 20.1 ms |
+| Response size | 530 KB | 530 KB (single-org dataset) |
+| Students listed | every student on the platform | only this teacher's students |
+
+- **C15-1 (High, cross-tenant read) The teacher dashboard listed every student on
+  the platform.** `all_students` was `User.role == "student"` with no
+  organization filter, so any teacher saw every organization's students in the
+  students panel. Fixed: the list is now the students in the teacher's own
+  organization who are members of one of the teacher's groups, which is the same
+  rule the student profile page enforces. Regression test added to
+  `test_phase26_tenant_isolation.py`.
+- **C15-2 (Medium, perf, needs a decision) The dashboard ships every student card
+  in the HTML.** Each card is about 2.6 KB of markup, so a 200-student cohort is
+  a 530 KB response that the browser then paginates client-side at 10 rows a
+  page. Query count and server render time are already fine (11 statements,
+  18 ms); the payload is the cost, and it is what makes this the slowest call at
+  every load level. The fix is server-side pagination or a lighter card, both of
+  which change what the page looks like, so it stays on the list for Ansh rather
+  than being done unilaterally.
+
+---
+
 ## Cycle 14 - teacher audit hooks and admin import limits (C13-1, C13-2, C13-3 fixed)
 
 - **C13-1 fixed.** `routers/teacher_r.py` now records audit rows through one
