@@ -25,6 +25,7 @@ from modules.evaluation.schemas import (
     ResultExportItem
 )
 from modules.evaluation.service import EvaluationService
+from core.rbac import verify_org_access
 
 router = APIRouter(tags=["Evaluation, Grading & Results"])
 
@@ -79,6 +80,8 @@ def list_assessment_sections(
     exam = db.query(models.Exam).filter_by(id=exam_id).first()
     if not exam:
         raise HTTPException(status_code=404, detail="Assessment not found")
+    if not verify_org_access(current_user, exam.organization_id):
+        raise HTTPException(status_code=403, detail="Not authorized to view this assessment")
 
     sections = db.query(models.AssessmentSection).filter_by(exam_id=exam.id).order_by(models.AssessmentSection.order_index).all()
     return sections
@@ -120,6 +123,12 @@ def evaluate_session_endpoint(
     sess = db.query(models.ExamSession).filter_by(id=session_id).first()
     if not sess:
         raise HTTPException(status_code=404, detail="Exam session not found")
+
+    # An examiner from another organization must not re-grade this attempt:
+    # evaluating rewrites the stored result.
+    _exam = db.query(models.Exam).filter_by(id=sess.exam_id).first()
+    if _exam is None or not verify_org_access(current_user, _exam.organization_id):
+        raise HTTPException(status_code=403, detail="Not authorized to evaluate this session")
 
     if current_user.role == "student" and sess.student_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to evaluate another student's session")

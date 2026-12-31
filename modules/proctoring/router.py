@@ -22,6 +22,7 @@ from modules.proctoring.schemas import (
     SessionIntegritySummary
 )
 from modules.proctoring.service import ProctoringService
+from core.rbac import verify_org_access
 
 router = APIRouter(tags=["Proctoring & Exam Integrity"])
 
@@ -64,6 +65,8 @@ def get_assessment_proctoring_policy(
     exam = db.query(models.Exam).filter_by(id=exam_id).first()
     if not exam:
         raise HTTPException(status_code=404, detail="Assessment not found")
+    if not verify_org_access(current_user, exam.organization_id):
+        raise HTTPException(status_code=403, detail="Not authorized to view this assessment")
     p = ProctoringService.get_or_create_policy(db, exam)
     return to_policy_response(p)
 
@@ -144,6 +147,9 @@ def get_session_proctoring_events(
     sess = db.query(models.ExamSession).filter_by(id=session_id).first()
     if not sess:
         raise HTTPException(status_code=404, detail="Exam session not found")
+    exam = db.query(models.Exam).filter_by(id=sess.exam_id).first()
+    if exam is None or not verify_org_access(current_user, exam.organization_id):
+        raise HTTPException(status_code=403, detail="Not authorized to view this session")
 
     flags = db.query(models.CheatFlag).filter_by(
         exam_id=sess.exam_id,

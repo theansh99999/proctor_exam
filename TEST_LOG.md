@@ -1863,3 +1863,36 @@ green: assessments (8), advanced assessments (20).
 - Together with C42-1, the rule is now: once a candidate has started, the paper is
   frozen (no questions or options added or removed, no answer-key change); text,
   marks, title, dates and duration can still be edited.
+
+## Cycle 43 - tenancy round two
+
+Swept every route that takes an id, as an `org_admin` of one organization against a
+second organization's resources: 50 GET routes and 65 write routes, each called
+with the other org's ids.
+
+- **C43-1 (S1, fixed) four cross-organization reads and one cross-organization
+  write.** Before the fix, as org A's admin:
+  - `GET /api/v1/assessments/2/proctoring-policy` returned **org B's proctoring
+    policy** in full;
+  - `GET /api/v1/proctoring/sessions/2/events` returned **org B's candidate's
+    proctoring events, including the candidate's name**;
+  - `GET /api/v1/assessments/2/sections` answered for another org's assessment (an
+    empty list in this data, but the endpoint never checked);
+  - `POST /api/v1/evaluation/sessions/2/evaluate` **re-graded org B's attempt** and
+    returned the result - a write into another tenant's grades.
+  All four now check the assessment's organization and answer 403. Verified after
+  the fix: the GET sweep leaves only a self-scoped endpoint that returns the
+  caller's own (empty) attempts, and the write sweep has **0** unrefused calls out
+  of 65.
+- **Already correct, verified:** the four teacher pages for another org's exam,
+  group and student redirect to the dashboard rather than rendering; the admin API
+  is super-admin only; the candidate's own results endpoint filters by the caller's
+  id.
+- **Org switching and invites:** there is no org-switch control and no invite flow
+  to test - an org_admin sees only their own organization and creates users
+  directly. That is a product gap rather than a security one, and it is already
+  noted in the docs.
+
+Tests: `testing/test_phase44_tenancy_sweep.py`, 5 tests - the four leaks are
+refused and the same-org call still works. Suites re-run green: proctoring service
+(16), proctoring detection (5), tenant isolation, role scoping (7).
