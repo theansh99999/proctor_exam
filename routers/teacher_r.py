@@ -1528,95 +1528,93 @@ async def bulk_import_students(
     if not content:
         raise HTTPException(status_code=400, detail="Paste CSV rows or choose a CSV file.")
 
-    import csv as _csv
-    import io as _io
+    from modules.groups.bulk_import import (
+        INLINE_ROW_LIMIT, import_rows, parse_rows,
+    )
 
-    # Excel writes a comma or, on many Windows locales, a semicolon; the teacher
-    # should not have to know which.
-    delimiter = _sniff_delimiter(content)
-    reader = _csv.DictReader(_io.StringIO(content), delimiter=delimiter)
-    headers = [f.strip().lower() for f in (reader.fieldnames or [])]
-    if not reader.fieldnames or "email" not in headers:
-        if len(reader.fieldnames or []) == 1:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    "The first row must be a header row including 'email'. This file looks like a "
-                    "single column - check that it is comma separated (or semicolon separated)."
-                ),
-            )
-        raise HTTPException(status_code=400, detail="The first row must be a header row including 'email'.")
+    rows, header_error = parse_rows(content)
+    if header_error:
+        raise HTTPException(status_code=400, detail=header_error)
 
-    imported = 0
-    already_members = 0
-    errors = []
-    new_credentials = []
-
-    for row_number, row in enumerate(reader, start=2):
-        normalised = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
-        email = normalised.get("email", "").lower()
-        if not email or "@" not in email:
-            errors.append({"row": row_number, "email": email, "reason": "Invalid or missing email address."})
-            continue
-
-        student = db.query(models.User).filter(models.User.email == email).first()
-        student_created = student is None
-        generated = None
-        if student is None:
-            # bcrypt is deliberately slow: hash once per imported row only when
-            # the row brings its own password.
-            password = normalised.get("password")
-            if password:
-                password_hash = auth.get_password_hash(password)
-            else:
-                # Every imported student used to share the literal default
-                # "Student@123", so anyone who knew the scheme could sign in as
-                # any of them. Each student now gets a random password, shown
-                # once to the teacher in the import result.
-                generated = secrets.token_urlsafe(12)
-                password_hash = auth.get_password_hash(generated)
-            student = models.User(
-                email=email,
-                name=normalised.get("name") or email.split("@")[0].capitalize(),
-                role="student",
-                organization_id=current_user.organization_id,
-                password_hash=password_hash,
-            )
-            db.add(student)
-            db.commit()
-            db.refresh(student)
-        elif normalize_role(student.role) != PlatformRole.CANDIDATE:
-            errors.append({"row": row_number, "email": email, "reason": "That email belongs to a non-student account."})
-            continue
-
-        existing = db.query(models.GroupMember).filter(
-            models.GroupMember.group_id == group_id,
-            ((models.GroupMember.student_id == student.id) | (models.GroupMember.student_email == email)),
-        ).first()
-        if existing:
-            already_members += 1
-            continue
-
-        db.add(models.GroupMember(group_id=group_id, student_id=student.id, student_email=email))
+    # A small file runs here, in the request: it is faster than a round trip
+    # through the worker and the page already shows the result. A large one
+    # becomes a job - a row costs about 200 ms of password hashing, so a
+    # 2,000-row cohort would otherwise hold a request open for seven minutes.
+    if len(rows) > INLINE_ROW_LIMIT:
+        job = models.BulkImportJob(
+            group_id=group_id,
+            teacher_id=current_user.id,
+            organization_id=current_user.organization_id,
+            status="queued",
+            total_rows=len(rows),
+            csv_text=content,
+        )
+        db.add(job)
         db.commit()
-        imported += 1
-        if student_created and generated:
-            new_credentials.append({"email": email, "password": generated})
+        db.refresh(job)
+        _audit(db, current_user, "teacher.group.bulk_import.queued", "group", group_id,
+               metadata={"job_id": job.id, "rows": len(rows)})
+        return {
+            "status": "queued",
+            "job_id": job.id,
+            "total_rows": len(rows),
+            "poll_url": f"/teacher/api/group/{group_id}/bulk_import/{job.id}",
+        }
+
+    outcome = import_rows(db, group, current_user, rows)
 
     _audit(db, current_user, "teacher.group.bulk_import", "group", group_id,
 
-           metadata={"imported": imported, "already_members": already_members, "failed": len(errors)})
+           metadata={"imported": outcome.imported, "already_members": outcome.already_members,
+                     "failed": len(outcome.errors)})
 
-    return {
-        "status": "completed",
-        "imported": imported,
-        "already_members": already_members,
-        "failed": len(errors),
-        "errors": errors,
-        # Shown once, to the teacher who ran the import: these students have no
-        # password in the file, so these are the passwords they sign in with.
-        "new_credentials": new_credentials,
+    return outcome.as_result()
+
+
+@router.get("/api/group/{group_id}/bulk_import/{job_id}")
+
+def bulk_import_status(
+    group_id: int,
+    job_id: int,
+    consume_credentials: int = 1,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_teacher)
+):
+    """Progress and result of one bulk import job.
+
+    The generated passwords are handed to the page once: the first finished read
+    that asks for them clears them, so a job link does not become a password
+    list that lives for ever.
+    """
+    group = _owned_group(db, group_id, current_user)
+    if not group:
+        raise HTTPException(status_code=403, detail="Not authorized or group not found")
+
+    job = db.query(models.BulkImportJob).filter_by(id=job_id, group_id=group_id).first()
+    if job is None:
+        raise HTTPException(status_code=404, detail="Import job not found")
+
+    payload = {
+        "job_id": job.id,
+        "status": job.status,
+        "total_rows": job.total_rows or 0,
+        "processed_rows": job.processed_rows or 0,
+        "imported": job.imported or 0,
+        "already_members": job.already_members or 0,
+        "failed": job.failed or 0,
+        "error_message": job.error_message,
     }
+    if job.status in ("done", "failed"):
+        payload["errors"] = json.loads(job.errors or "[]")
+        credentials = json.loads(job.new_credentials or "[]")
+        if credentials and job.credentials_seen_at is None and consume_credentials:
+            job.credentials_seen_at = utc_now()
+            db.commit()
+            payload["new_credentials"] = credentials
+        else:
+            payload["new_credentials"] = []
+        payload["credentials_delivered"] = job.credentials_seen_at is not None
+    return payload
 
 
 @router.post("/group/{group_id}/member/{member_id}/delete")

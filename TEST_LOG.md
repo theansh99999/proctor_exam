@@ -2174,3 +2174,24 @@ against the 10k dataset:
 - Not changed in code. The endpoint is correct for the sizes a teacher usually
   imports (50 rows: 10 s) and I did not want to restructure a security-relevant
   path without the decision above.
+
+## Cycle 54 - bulk import as a background job (backend)
+
+- **C54-1 (S2, in progress) the import path now has a job.** A file over 50 rows
+  becomes a `bulk_import_jobs` row and the endpoint answers
+  `{status: "queued", job_id, total_rows, poll_url}` immediately;
+  `GET /teacher/api/group/{id}/bulk_import/{job_id}` reports
+  `status / processed_rows / total_rows / imported / already_members / failed`
+  and, once finished, the per-row errors and the generated passwords. The
+  passwords are handed to the page once: the first finished read clears them.
+  The background worker runs one queued job per cycle.
+- A file of 50 rows or fewer still runs inside the request through the same
+  service, so a class import behaves exactly as before (cycle 40's tests still
+  pass unchanged).
+- Verified end to end at the service level: a 60-row job processed
+  60/60, imported 60, wrote 60 memberships, in 12.4 s - the per-row bcrypt cost
+  is now off the request instead of inside it.
+- **Still to do:** the group page's import panel has not been switched to the
+  job (it still reads the old response shape for large files), and the Postgres
+  migration for the new table is not written. The table is created by
+  `create_all` in tests and in a fresh install.

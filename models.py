@@ -1460,3 +1460,51 @@ class OrganizationConfig(Base):
     organization = relationship("Organization")
 
     updater = relationship("User", foreign_keys=[updated_by])
+
+
+
+class BulkImportJob(Base):
+
+    """One bulk student import. Rows are processed by the background worker."""
+
+    __tablename__ = "bulk_import_jobs"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    group_id = Column(Integer, ForeignKey("groups.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    teacher_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True)
+
+    status = Column(String(20), default="queued", index=True)  # queued, running, done, failed
+
+    total_rows = Column(Integer, default=0)
+
+    processed_rows = Column(Integer, default=0)
+
+    imported = Column(Integer, default=0)
+
+    already_members = Column(Integer, default=0)
+
+    failed = Column(Integer, default=0)
+
+    csv_text = Column(Text, nullable=False)
+
+    errors = Column(Text, nullable=True)
+
+    new_credentials = Column(Text, nullable=True)
+
+    credentials_seen_at = Column(DateTime(timezone=True), nullable=True)
+
+    error_message = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=func.now())
+
+    updated_at = Column(DateTime(timezone=True), default=func.now(), onupdate=func.now())
+
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+
+    group = relationship("Group")
+
+    teacher = relationship("User")

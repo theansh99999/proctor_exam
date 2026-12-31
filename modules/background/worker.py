@@ -130,6 +130,24 @@ class BackgroundWorker:
             logger.error("[WORKER] Error in expired session finalization: %s", e)
         return finalized_count
 
+    def process_bulk_import_jobs(self, db) -> int:
+        """Run queued bulk imports. One job per cycle: a row costs about 200 ms
+        of password hashing, so a large import should not starve the rest."""
+        from modules.groups.bulk_import import run_job
+
+        job = (
+            db.query(models.BulkImportJob)
+            .filter(models.BulkImportJob.status == "queued")
+            .order_by(models.BulkImportJob.id)
+            .first()
+        )
+        if job is None:
+            return 0
+        logger.info("[WORKER] Starting bulk import job %s (%s rows)", job.id, job.total_rows)
+        run_job(db, job)
+        logger.info("[WORKER] Bulk import job %s finished with status %s", job.id, job.status)
+        return 1
+
     def run_cycle(self) -> Dict[str, Any]:
         """Execute one complete cycle of background jobs with isolated DB session."""
         db = SessionLocal()
@@ -138,6 +156,7 @@ class BackgroundWorker:
             stats["reminders"] = self.process_reminders(db)
             stats["sync_retries"] = self.process_failed_sync_retries(db)
             stats["expired_finalizations"] = self.process_expired_session_finalization(db)
+            stats["bulk_imports"] = self.process_bulk_import_jobs(db)
             db.commit()
         except Exception as e:
             db.rollback()
