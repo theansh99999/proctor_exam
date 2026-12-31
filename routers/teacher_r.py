@@ -56,6 +56,44 @@ def _require_owned_exam(db, exam_id, user, status_code=403, detail="Not authoriz
     return exam
 
 
+def _notify_assigned_candidates(db, exam, members):
+    """In-app "you have an assessment" notification for every member of the group.
+
+    Mirrors the announcement path (one notification per recipient) and passes an
+    idempotency key per recipient so a retried request, or the same exam being
+    announced twice, cannot produce duplicate rows.
+    """
+    from modules.notifications.service import NotificationService
+
+    when = to_utc(exam.start_time)
+    window = when.strftime("%d %b %Y, %H:%M UTC") if when else "soon"
+    sent = 0
+    for member in members:
+        recipient = None
+        if getattr(member, "student_id", None):
+            recipient = db.query(models.User).filter_by(id=member.student_id).first()
+        if recipient is None and getattr(member, "student_email", None):
+            recipient = db.query(models.User).filter_by(email=member.student_email).first()
+        if recipient is None:
+            continue
+        NotificationService.send_notification(
+            db,
+            recipient_id=recipient.id,
+            category="candidate",
+            event_type="assessment_assigned",
+            title=f"New assessment: {exam.title}",
+            message=f"{exam.title} opens {window} and runs for {exam.duration_minutes} minutes.",
+            organization_id=exam.organization_id,
+            channels=["in_app"],
+            action_url=f"/student/instructions/{exam.id}",
+            idempotency_key=f"assessment-assigned:{exam.id}:{recipient.id}",
+            event_metadata={"exam_id": exam.id, "category": "candidate",
+                            "event_type": "assessment_assigned"},
+        )
+        sent += 1
+    return sent
+
+
 def _audit(db, current_user, action, entity_type, entity_id=None, request=None, metadata=None):
     """Record a teacher action in the audit log.
 
@@ -1795,6 +1833,21 @@ def api_create_exam(exam_data: ExamCreateAPI, background_tasks: BackgroundTasks,
     _audit(db, current_user, "teacher.exam.create", "exam", new_exam.id,
 
            metadata={"title": new_exam.title, "group_id": new_exam.group_id})
+
+    # Tell the candidates in the app, not only by email: a candidate who misses
+    # the email still has to see that an assessment was assigned. One row per
+    # recipient, keyed so a retry of this handler cannot double-notify.
+    try:
+
+        _notify_assigned_candidates(db, new_exam, members)
+
+    except Exception as exc:  # a notification must never fail exam creation
+
+        import logging
+
+        logging.getLogger("examproctor.notifications").warning(
+
+            "Could not create assignment notifications for exam %s: %s", new_exam.id, exc)
 
 
 

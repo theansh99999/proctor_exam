@@ -430,6 +430,37 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 28 - exam-assignment notifications, with idempotency
+
+C27-1 is now implemented rather than left as a decision: a candidate missing
+"you have an assessment" is a defect, not a preference.
+
+- `_notify_assigned_candidates` in `teacher_r.py` writes one in-app notification
+  per member of the group when an exam is created: category `candidate`, event
+  `assessment_assigned`, the exam window and duration in the message, and the
+  instructions page as the action URL. It reuses `NotificationService.send_notification`,
+  so the existing preference and channel machinery applies.
+- **Duplicate protection** is an idempotency key per exam and recipient
+  (`assessment-assigned:{exam_id}:{recipient_id}`), checked by the delivery log
+  the notification service already keeps. Verified: running the notification
+  twice for the same exam writes nothing the second time, while a second exam
+  correctly adds one per member.
+- **Failure isolation:** the whole block is wrapped, so a notification problem can
+  never fail exam creation, and the email path is a background task that cannot
+  affect the client's response.
+- Verified on a real server as well as in the tests: three members, three rows,
+  then a second exam adds three more and an announcement adds one each on top.
+
+`testing/test_phase31_assignment_notifications.py`: 5 tests - one per member with
+the right category and action URL, no duplicate on a repeat, a second exam adds
+one each, a raising email sender still leaves the notifications and a 200, and the
+candidate sees the title on their dashboard.
+
+Suites re-run green: notifications, admin, route regressions, candidate engine,
+concurrent submit.
+
+---
+
 ## Cycle 27 - notifications end to end (partial)
 
 Method: real server on PostgreSQL with one teacher and three candidates in a
