@@ -66,6 +66,17 @@ class TestOfflineAssets(unittest.TestCase):
         self.assertIn("/static/vendor/bootstrap/bootstrap.min.css", page)
         self.assertIn("/static/vendor/bootstrap/bootstrap.bundle.min.js", page)
 
+    def test_chartjs_is_vendored_and_local(self):
+        chart = ROOT / "static" / "vendor" / "chartjs" / "chart.umd.min.js"
+        self.assertTrue(chart.exists(), "static/vendor/chartjs/chart.umd.min.js is missing")
+        self.assertGreater(chart.stat().st_size, 100_000)
+        served = self.client.get("/static/vendor/chartjs/chart.umd.min.js")
+        self.assertEqual(served.status_code, 200)
+        response = self.client.get("/teacher/dashboard", headers={"Authorization": f"Bearer {self.token}"})
+        page = response.text
+        self.assertNotIn("cdn.jsdelivr.net/npm/chart.js", page)
+        self.assertIn("/static/vendor/chartjs/chart.umd.min.js", page)
+
     def test_the_maintenance_page_does_not_either(self):
         template = (ROOT / "templates" / "maintenance.html").read_text()
         self.assertNotIn("cdn.jsdelivr.net/npm/bootstrap", template)

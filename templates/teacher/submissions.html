@@ -295,7 +295,7 @@
     }
 </script>
 {% if submissions|length > 0 %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="/static/vendor/chartjs/chart.umd.min.js"></script>
 <script>
     const passCount = {{ passed_submissions|length }};
     const failCount = {{ failed_submissions|length }};

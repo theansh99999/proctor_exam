@@ -1635,3 +1635,16 @@ console errors and failed requests.
 Tests: `testing/test_phase41_offline_assets.py`, 4 tests - the files are vendored
 and served, the teacher dashboard no longer references a Bootstrap CDN, and the
 maintenance page does not either.
+
+- **C39-8 (S3, fixed) Chart.js came from the same CDN.** The three dashboards
+  that draw charts loaded Chart.js from jsDelivr; without it the chart canvas
+  stays empty (the page still works, but a teacher sees blank panels). Vendored
+  Chart.js 4.4.0 (`static/vendor/chartjs/chart.umd.min.js`, 205 KB, licence header
+  intact) and pointed all three pages at the local copy.
+- **Large exam, measured (300 candidates, 900 flags):** submissions page 1,910 KB
+  and 93 ms; teacher dashboard 724 KB and 157 ms; live monitor 171 KB and 115 ms;
+  group page 72 KB and 15 ms; exam settings 27 KB and 20 ms; CSV export 18.5 KB
+  and 269 ms. Nothing is slow enough to break, but the submissions page renders
+  every candidate with no paging - 1.9 MB on one screen, and it grows linearly.
+  Logged as a decision (paginate or virtualise) rather than changed here: it is a
+  UI change, not a defect.
