@@ -1,10 +1,12 @@
-# Morning summary (last updated at the end of cycle 31)
+# Morning summary (last updated at the end of cycle 36)
 
-Thirty-one cycles of test-and-fix on `proctoring-service-split`. Every module in
+Thirty-six cycles of test-and-fix on `proctoring-service-split`. Every module in
 the suite is green at this commit, verified module by module, with a five-role
-HTTP smoke, a real-server harness at 21 of 21, an axe-core accessibility pass over
-15 pages as four roles, and a quick start executed on a fresh clone. Nothing
-pushed to `main`, nothing deployed, nothing deleted.
+HTTP smoke, a real-server harness at 21 of 21, an axe-core pass over 15 pages as
+four roles that now reports **zero critical and zero serious violations**, a quick
+start executed on a fresh clone, and the proctoring split proven in remote mode
+across two real processes (and again under load: 1,179 requests, ~98 rps, p95
+406 ms, zero errors). Nothing pushed to `main`, nothing deployed, nothing deleted.
 
 ## What was tested
 
@@ -55,6 +57,13 @@ notification when an assessment was assigned (implemented with idempotency), and
 seven unlabelled select elements plus a theme-wide contrast problem found with
 axe-core (fixed, with an accessibility gate in CI that fails on critical only).
 
+The last cycles proved the architecture claim rather than testing another screen:
+the proctoring service as its own process, the main app pointing at it, an event
+crossing the boundary into the teacher's monitor, both live views agreeing, flags
+and integrity scores persisting in the shared database, and the exam still working
+when the service is killed. The lint gate that came out of the cleanup immediately
+found a real `NameError` in the super-admin seed script.
+
 ## Still open, and why
 
 1. **The teacher dashboard ships every student card (530 KB for 200 students).**
@@ -94,9 +103,13 @@ axe-core (fixed, with an accessibility gate in CI that fails on critical only).
    cycle 24, with a characterisation test written first. What is left of the code
    quality list is the four files where the unused-import removal would have
    broken syntax, and a lint configuration in CI so this does not drift again.
-10. Two accessibility items remain (the admin dashboard's `.btn-link` count and
-    eight badge nodes on the candidate report); they need a per-component colour
-    decision, and the CI gate deliberately does not block on them.
+10. ~~Two accessibility items remain~~ - done in cycle 36; all 15 pages are clean.
+11. Cleanup backlog with numbers: 135 unused imports on mixed import lines, 7
+    redefinitions, 3 f-strings without placeholders, 10 unused locals, 11 pointless
+    `global` statements. None is a correctness risk; the CI gate covers the class
+    that is (undefined names and syntax).
+12. The proctoring bus is in-memory, so the remote split is single-instance today;
+    a Redis bus is the configuration for more than one service replica.
 
 ---
 
