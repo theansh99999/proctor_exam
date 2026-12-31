@@ -916,6 +916,25 @@ def view_student_profile(
 
     teacher_group_ids = [g.id for g in teacher_groups] if teacher_groups else []
 
+    # A teacher may only open a student they actually teach: same organization and
+    # a member of one of this teacher's groups. Without this the page rendered any
+    # student in the database to any teacher (cross-tenant read).
+    if student.organization_id != current_user.organization_id or not teacher_group_ids:
+
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    teaches_this_student = db.query(models.GroupMember).filter(
+
+        models.GroupMember.student_email == student.email,
+
+        models.GroupMember.group_id.in_(teacher_group_ids)
+
+    ).first()
+
+    if not teaches_this_student:
+
+        raise HTTPException(status_code=404, detail="Student not found")
+
 
 
     student_group_ids = []
@@ -1520,6 +1539,14 @@ def api_create_exam(exam_data: ExamCreateAPI, background_tasks: BackgroundTasks,
         )
 
 
+
+    # The exam is attached to a group: that group has to belong to this teacher,
+    # or a teacher could plant an exam inside another organization's group.
+    group = db.query(models.Group).filter(models.Group.id == exam_data.group_id).first()
+
+    if not group or group.teacher_id != current_user.id or group.organization_id != current_user.organization_id:
+
+        raise HTTPException(status_code=403, detail="Not authorized for this group")
 
     # parse datetime using UTC
 

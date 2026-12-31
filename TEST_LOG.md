@@ -338,6 +338,61 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 11 - IDOR, privilege escalation, mass assignment, CSRF
+
+Method: two organizations seeded on PostgreSQL, each with a teacher, an org admin
+and two students (one in the teacher's group, one in the org but outside it), then
+22 requests over HTTP with real bearer tokens, including a cookie-authenticated
+session for the CSRF check.
+
+### Findings and fixes
+
+- **C11-1 (High, cross-tenant read) `/teacher/student/{id}/profile` rendered any
+  student in the database to any teacher.** The handler looked the user up by id
+  and role only; the shared-group lookup that followed only decided what to
+  display, not whether to serve the page. A teacher from organization B got a
+  200 with organization A's student name and email in it. Fixed: the student must
+  be in the teacher's organization *and* in one of the teacher's groups, else
+  404. Verified on the real server: the same request now returns 404, and the
+  teacher's own student still loads.
+- **C11-2 (High, cross-tenant write) `POST /teacher/api/create_exam` accepted any
+  `group_id`.** A teacher could create an exam owned by their organization inside
+  another organization's group (confirmed in the database: exam
+  `organization_id` = org A, `group_id` = org B's group). Fixed: the group has to
+  belong to the teacher and their organization, else 403. Verified on the real
+  server: 403 and no row created.
+- **C11-3 (Medium, needs a decision) The JSON API trusts a cookie and needs no
+  CSRF token.** `access_token` is set `httponly, samesite="lax"` and a
+  cookie-authenticated `POST /teacher/api/create_exam` with no CSRF token
+  succeeded. `SameSite=Lax` means a cross-site form POST does not carry the
+  cookie, so this is not exploitable in a current browser; it becomes one the
+  moment `SameSite` is relaxed or a same-site gadget exists. Left as a decision
+  rather than changed unilaterally: either require the CSRF token on
+  cookie-authenticated unsafe methods, or stop accepting the cookie on `/api`
+  routes and keep bearer tokens for them.
+- **C11-4 (Low, needs a decision) `/admin/organizations` answers 200 to an org
+  admin.** The page shows only that admin's own organization (no other orgs are
+  listed), so it is not a leak, but the route reads like a platform screen. Worth
+  a yes on whether an org admin should see it at all.
+
+### Checks that passed
+
+Twelve cross-tenant and cross-role blocks held: another org's exam submissions,
+CSV export, settings, monitor, group page, student report and student flags all
+refused (302/403); a student refused the teacher and admin screens and another
+org's exam; a student refused another org's report. Public registration refused
+`role=teacher`, `role=org_admin` and `role=super_admin` with 403 and created no
+account. Mass assignment could not move an exam: extra `organization_id`,
+`creator_id` and `role` fields in the create payload left the exam in the
+teacher's organization with the teacher as creator.
+
+### Not covered in this cycle
+
+Audit-log completeness for sensitive actions and upload validation were on the
+list for this pass and are not done yet; they move to the next cycle.
+
+---
+
 ## Cycle 10 - capacity with gunicorn and 4 uvicorn workers
 
 Conditions: gunicorn 27.0.1, `-k uvicorn.workers.UvicornWorker -w 4`, PostgreSQL
