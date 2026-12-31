@@ -1,14 +1,54 @@
+"""
+limiter.py
+----------
+Shared rate limiter for every router.
+
+Two things were wrong for a deployed product:
+
+1. The key was always request.client.host. Behind a proxy (Render, a load
+   balancer, nginx) that is the proxy's address, so every user shared one
+   budget and a class of 30 candidates would exhaust it in seconds. The key now
+   uses the first address in X-Forwarded-For when RATE_LIMIT_TRUST_FORWARDED is
+   on, and the socket address otherwise. Only turn it on when a proxy you
+   control sits in front of the app; a client can otherwise spoof the header.
+
+2. The limit was hardcoded at 200/minute with no way to raise it. It is now
+   RATE_LIMIT_DEFAULT, and RATE_LIMIT_ENABLED turns the limiter off (tests and
+   load tests do this).
+"""
 import os
+
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
-# Shared Rate Limiter instance across application routers
-# In production, rate limits are fully enforced.
-# During test runs (TESTING=1), rate limiting is disabled to allow large test suites to complete.
-is_testing = bool(os.getenv("TESTING", ""))
+
+def _truthy(value: str, default: bool) -> bool:
+    if value is None or value == "":
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
+IS_TESTING = bool(os.getenv("TESTING", ""))
+IS_PRODUCTION = (os.getenv("ENVIRONMENT", "development") or "").strip().lower() == "production"
+
+ENABLED = _truthy(os.getenv("RATE_LIMIT_ENABLED"), not IS_TESTING)
+DEFAULT_LIMIT = (os.getenv("RATE_LIMIT_DEFAULT") or "200/minute").strip()
+TRUST_FORWARDED = _truthy(os.getenv("RATE_LIMIT_TRUST_FORWARDED"), IS_PRODUCTION)
+
+
+def client_key(request) -> str:
+    """Identify the caller: the first forwarded address behind a trusted proxy."""
+    if TRUST_FORWARDED:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            first = forwarded.split(",")[0].strip()
+            if first:
+                return first
+    return get_remote_address(request)
+
 
 limiter = Limiter(
-    key_func=get_remote_address,
-    default_limits=["200/minute"],
-    enabled=not is_testing
+    key_func=client_key,
+    default_limits=[DEFAULT_LIMIT],
+    enabled=ENABLED,
 )
