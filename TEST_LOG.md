@@ -430,6 +430,25 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 31 - the quick start, run on a fresh clone
+
+Method: `git clone` of the branch into an empty directory, then the README's
+commands in the order they are written, against an empty PostgreSQL database.
+
+Every step worked: clone, `.env` from the example, `run_migrations.py upgrade`
+(13 of 13, no bootstrap needed on a database that is truly empty), `seed_super_admin.py`,
+`seed_demo.py` (two organizations, 45 users, two cohorts, a live and a finished
+exam), `uvicorn main:app`, `/health` 200, the platform admin's sign-in landing on
+`/admin/dashboard` with a 200, and the demo teacher's sign-in landing on
+`/teacher/dashboard` with a 200 and a 108 KB page.
+
+Two documentation improvements came out of it: the README now carries the exact
+sequence as one block, including both seed commands and the environment variables
+they need, and it says the sequence was executed end to end rather than assembled
+from memory. Nothing in the code changed.
+
+---
+
 ## Cycle 30 - ServiceNow export against a stub provider
 
 Method: `IntegrationService.sync_to_servicenow` driven directly with a stub

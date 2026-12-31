@@ -189,6 +189,35 @@ python worker.py
 ```
 Visit `http://localhost:8000` and sign in with the Super Admin account. `/health` reports liveness and `/health/ready` reports readiness (database and cache).
 
+### The exact sequence, verified on a fresh clone
+Run in this order against an empty database. This is the whole path from a clean
+clone to a signed-in session; it was executed end to end (PostgreSQL 14, Python
+3.10) before being written down here.
+
+```bash
+git clone https://github.com/theansh99999/proctor_exam.git
+cd proctor_exam
+python -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+
+cp .env.example .env
+# edit .env: set DATABASE_URL and SECRET_KEY
+
+python migrations/run_migrations.py upgrade          # creates the schema, applies all 13 steps
+
+SUPER_ADMIN_EMAIL=admin@yourdomain.com \
+SUPER_ADMIN_PASSWORD='ChangeMeOnFirstLogin#2026' \
+  python scripts/seed_super_admin.py --non-interactive
+
+python scripts/seed_demo.py                          # optional: two orgs, five roles, exams, results
+
+python -m uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+Then open `http://localhost:8000`, sign in as the platform admin you just created
+(or `platform.admin@demo.examproctor.test` with `Demo@12345` if you seeded the
+demo), and check `/health` and `/health/ready`.
+
 ---
 
 ## 🐳 Docker Deployment
