@@ -90,6 +90,27 @@ The fix adds a `script_json` filter that escapes `<`, `>`, `&` and the JS line
 separators, and applies it to both JSON islands (announcements and the exam
 editor). Regression test `test_phase21_security_regressions`.
 
+## Cycle 2 - validation edges, empty states, bulk import
+
+| # | Sev | Case | Expected | Actual | Status |
+|---|-----|------|----------|--------|--------|
+| 2.1 | - | Brand new teacher: dashboard, assessments, question bank, blueprints with no data | Render, no crash | All 200, empty list | Pass |
+| 2.2 | S3 | 5000-character exam title | Rejected | Accepted; breaks layouts | Fixed `PENDING` - now capped at 200 |
+| 2.3 | - | Unicode and emoji in a title | Accepted | Accepted | Pass |
+| 2.4 | - | Negative question marks | Rejected | 400 | Pass |
+| 2.5 | S2 | Duration 0 minutes | Rejected | Accepted: an exam that expires immediately | Fixed |
+| 2.6 | S2 | Duration -15 minutes | Rejected | Accepted | Fixed |
+| 2.7 | - | Pass mark above the total | Rejected | 400 | Pass |
+| 2.8 | - | SQL-injection-shaped search on assessments and users | No error, no leak | 200 / 403 | Pass |
+| 2.9 | S2 | Bulk import of a whole class | Completes in a few seconds | 80 students took ~15s and 500 took over 100s: bcrypt ran once per row for the same default password | Fixed - one hash per request, 80 students now under a second |
+| 2.10 | - | Empty CSV, header-only CSV | 400 / clean zero result | 400 / imported 0 | Pass |
+| 2.11 | S3 | Two groups with the same name | Decision needed | Both created | OPEN - product decision, not a defect |
+
+Also noted: there is no self-service password reset anywhere in the app. The org
+head can reset a user's password from user administration, but a teacher or
+candidate who forgets theirs has no route back in. Product decision (needs an
+email flow), logged for Ansh.
+
 ### Not covered yet in this cycle
 Password reset, session expiry mid-exam, XSS in free-text answers, huge uploads,
 unicode and emoji in names, mobile layout, accessibility, observability, setup

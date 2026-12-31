@@ -1199,6 +1199,7 @@ async def bulk_import_students(
     imported = 0
     already_members = 0
     errors = []
+    default_password_hash = None
 
     for row_number, row in enumerate(reader, start=2):
         normalised = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
@@ -1209,12 +1210,20 @@ async def bulk_import_students(
 
         student = db.query(models.User).filter(models.User.email == email).first()
         if student is None:
+            # bcrypt is deliberately slow: hash the shared default once per
+            # request instead of once per imported row.
+            password = normalised.get("password")
+            if password:
+                password_hash = auth.get_password_hash(password)
+            else:
+                password_hash = default_password_hash or auth.get_password_hash("Student@123")
+                default_password_hash = password_hash
             student = models.User(
                 email=email,
                 name=normalised.get("name") or email.split("@")[0].capitalize(),
                 role="student",
                 organization_id=current_user.organization_id,
-                password_hash=auth.get_password_hash(normalised.get("password") or "Student@123"),
+                password_hash=password_hash,
             )
             db.add(student)
             db.commit()
@@ -1463,6 +1472,26 @@ def api_create_exam(exam_data: ExamCreateAPI, background_tasks: BackgroundTasks,
     if exam_data.timer_type not in ["overall", "per_question"]:
 
         raise HTTPException(status_code=400, detail="Invalid timer_type. Must be 'overall' or 'per_question'")
+
+    # A title with no bound breaks layouts, and a zero or negative duration
+    # creates an exam that expires before it starts.
+    title = (exam_data.title or "").strip()
+
+    if not title:
+
+        raise HTTPException(status_code=400, detail="Exam title is required")
+
+    if len(title) > 200:
+
+        raise HTTPException(status_code=400, detail="Exam title must be 200 characters or fewer")
+
+    if exam_data.duration_minutes is not None and exam_data.duration_minutes <= 0 and exam_data.timer_type == "overall":
+
+        raise HTTPException(status_code=400, detail="Duration must be at least 1 minute for an overall timer")
+
+    if exam_data.start_time and exam_data.end_time and exam_data.end_time <= exam_data.start_time:
+
+        raise HTTPException(status_code=400, detail="Exam end time must be after the start time")
 
 
 
@@ -2157,6 +2186,15 @@ def api_edit_exam(
     if not exam_data.questions:
 
         raise HTTPException(status_code=400, detail="At least 1 question must be added")
+
+        # Same bounds as creation: a blank or huge title and a non-positive
+        # duration both produce exams nobody can sit.
+        if not (exam_data.title or "").strip():
+            raise HTTPException(status_code=400, detail="Exam title is required")
+        if len((exam_data.title or '').strip()) > 200:
+            raise HTTPException(status_code=400, detail="Exam title must be 200 characters or fewer")
+        if exam_data.duration_minutes is not None and exam_data.duration_minutes <= 0 and exam_data.timer_type == "overall":
+            raise HTTPException(status_code=400, detail="Duration must be at least 1 minute for an overall timer")
 
 
 
