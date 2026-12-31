@@ -2252,3 +2252,32 @@ fresh running job is left alone.
   "queued" and nothing recorded the outcome. The worker now writes
   `teacher.group.bulk_import.completed` with the job id and the counts, and a
   failure to write the audit row cannot fail the import.
+
+## Cycle 57 - releasing results for a large cohort: found, measured, open
+
+Releasing results (`POST /teacher/exam/{id}/release_results`) flips every
+`ExamResult.is_released` and then sends a `result_released` notification to
+every candidate, inside the request.
+
+| results | release request |
+| --- | --- |
+| 300 | 0.8 s |
+| 1,000 | 2.5 s |
+| 10,000 | **over 75 s (client gave up; the request kept going)** |
+
+- **C57-1 (S2, open) the release fan-out does not scale.** The flag update is
+  not the problem - a direct loop over 5,000 rows with one commit takes 0.5 s.
+  The cost is the per-candidate notification: 2 ms each for the first few
+  hundred, but in the real request only 1,155 notifications had been created
+  after 75 s, which is about 65 ms each by then. So the per-candidate cost grows
+  as the notification tables fill, and a 10,000-candidate release is minutes of
+  work inside one HTTP request with no progress and no way to resume.
+  I did not find the exact statement responsible before this run's limit; the
+  indexes the model declares (including the idempotency key) are present on this
+  database, so it is not a missing index on that lookup.
+  The fix I would make, and the reason it needs a run of its own: move the
+  fan-out out of the request the same way the bulk import was moved - a job row
+  the worker processes in chunks, so the release is instant, resumable, and the
+  teacher can see it finish. A cheaper intermediate is to keep it in the request
+  but send the notifications through a single batched insert.
+- Not changed in code. Everything else in this cycle is green.
