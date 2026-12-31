@@ -2347,3 +2347,27 @@ Closing the throughput gap left by cycle 58.
 Tests: `testing/test_phase52_result_release_fanout.py` grows to 11 - the batched
 path matches the single path word for word, a candidate who opted out of result
 notifications is skipped, and a partial pass is queued rather than parked.
+
+## Cycle 60 - what is left in the fan-out: the email channel
+
+The in-app side of the fan-out is now 4 ms per candidate. The email side is not
+batched and cannot be, as written:
+
+- **C60-1 (S2, open) every notification opens its own SMTP connection.**
+  `EmailNotificationChannel.deliver` builds the message, then opens a fresh
+  `smtplib.SMTP` connection, runs STARTTLS, logs in and sends - once per
+  recipient, with up to 3 attempts and a 10 s timeout on each. With SMTP
+  configured and email enabled for a cohort, releasing results means 10,000
+  connections and 10,000 TLS handshakes: tens of minutes at best, and a slow or
+  refusing mail host multiplies it by the retry count. In this environment
+  `MOCK_EMAIL=true` short-circuits it, which is why the fan-out measures at 40 s
+  for 10,000 - the real number depends on the mail host, not on this code.
+  The fix is a `deliver_many` on the channel: one connection per chunk, one
+  login, `sendmail` per recipient, with a per-message failure isolated so one
+  bad address does not stop the chunk. I have not written it in this run because
+  it cannot be exercised here without an SMTP server, and a mail path is not
+  something to change without being able to test it properly.
+- Also worth knowing for the morning report: the fan-out records one delivery
+  log per channel per candidate (in_app, email, composite), so a 10,000-candidate
+  release writes 30,000 log rows. That is expected, but it is the table that
+  will grow fastest.
