@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-7">
+        <div class="card glass-card border-0 shadow-sm text-center p-5">
+            <div class="fs-1 mb-2">⚠️</div>
+            <h2 class="fw-bold mb-2">Something went wrong on our side</h2>
+            <p class="text-muted mb-3">The page could not be loaded. Nothing you entered has been lost.</p>
+            {% if request_id %}
+            <p class="text-muted small mb-4">Reference: <code>{{ request_id }}</code> — quote this if you report it.</p>
+            {% endif %}
+            <div class="d-flex justify-content-center gap-2">
+                <a href="{{ get_dashboard_url(user) if user else '/login' }}" class="btn btn-primary fw-bold rounded-pill">Back to my dashboard</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

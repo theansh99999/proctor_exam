@@ -32,6 +32,7 @@ from core.config import (
 )
 from core.security_headers import SecurityHeadersMiddleware
 from core.observability import ObservabilityMiddleware, health_router
+from core.templates import templates
 
 logger = logging.getLogger("examproctor.app")
 
@@ -164,6 +165,53 @@ if proctoring_config.is_embedded():
     logger.info("[STARTUP] Proctoring service embedded at %s", proctoring_config.mount_path())
 else:
     logger.info("[STARTUP] Proctoring service remote at %s", proctoring_config.base_url())
+
+
+# ── Error handling ────────────────────────────────────────────────────────────
+# Pages get a branded page; API calls keep the JSON shape clients already parse.
+# Redirects raised by the auth dependencies are passed straight through.
+
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
+
+
+def _wants_json(request: Request) -> bool:
+    path = request.url.path
+    if "/api/" in path or path.startswith("/api"):
+        return True
+    accept = request.headers.get("accept", "")
+    return "application/json" in accept and "text/html" not in accept
+
+
+@app.exception_handler(StarletteHTTPException)
+async def branded_http_exception_handler(request: Request, exc: StarletteHTTPException):
+    if _wants_json(request) or 300 <= exc.status_code < 400:
+        return await default_http_exception_handler(request, exc)
+
+    template = {403: "errors/403.html", 404: "errors/404.html"}.get(exc.status_code, "errors/error.html")
+    if template == "errors/error.html":
+        return await default_http_exception_handler(request, exc)
+    return templates.TemplateResponse(
+        request=request,
+        name=template,
+        context={"user": None, "detail": exc.detail, "status_code": exc.status_code},
+        status_code=exc.status_code,
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    request_id = getattr(request.state, "request_id", None)
+    logger.exception("[%s] Unhandled error on %s %s: %s",
+                     (request_id or "no-request-id")[:8], request.method, request.url.path, exc)
+    if _wants_json(request):
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+    return templates.TemplateResponse(
+        request=request,
+        name="errors/500.html",
+        context={"user": None, "request_id": request_id},
+        status_code=500,
+    )
 
 
 @app.get("/")

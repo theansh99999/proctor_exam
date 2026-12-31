@@ -165,6 +165,26 @@ and double evaluation deterministically. True concurrency is verified by the
 PostgreSQL harness above rather than the in-process client, which shares one
 SQLite connection and cannot reproduce the race.
 
+## Cycle 7 - error pages, observability, mobile layout
+
+| # | Sev | Case | Expected | Actual | Status |
+|---|-----|------|----------|--------|--------|
+| 7.1 | S2 | A person opens a URL that does not exist | A readable page | Raw JSON `{"detail":"Not Found"}` in the browser | Fixed - branded 404/403/500 pages that extend base.html, API routes keep JSON |
+| 7.2 | - | API 404, auth redirect, request id header | Unchanged | Unchanged: JSON 404, 303 to /login, X-Request-ID echoed | Pass |
+| 7.3 | S2 | Teacher submissions page at phone width | No horizontal scroll | Page was 449px wide at a 390px viewport: the two Chart.js canvases kept their first width and pushed the layout | Fixed with a bounded chart wrapper; now 390px, no overflow |
+
+Observability findings, all pass: every response carries X-Request-ID and
+X-Process-Time, the access log line includes the request id, method, path,
+status, duration and client, `/health` is a liveness probe and `/health/ready`
+reports database and cache separately, and unhandled errors now log the
+traceback against the request id and show that id to the user on the error page.
+
+Mobile check method and its limit: pages were rendered at a forced 390px layout
+width and measured for horizontal overflow with headless Chrome. Chrome clamps
+its window to 500px, so the 390px measurement is a CSS width override rather
+than a real phone viewport; touch targets, keyboard behaviour and real device
+rendering are still unverified.
+
 ### Not covered yet in this cycle
 Password reset, session expiry mid-exam, XSS in free-text answers, huge uploads,
 unicode and emoji in names, mobile layout, accessibility, observability, setup

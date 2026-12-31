@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-7">
+        <div class="card glass-card border-0 shadow-sm text-center p-5">
+            <div class="fs-1 mb-2">🔍</div>
+            <h2 class="fw-bold mb-2">Page not found</h2>
+            <p class="text-muted mb-4">{{ detail or "That page does not exist, or it has moved." }}</p>
+            <div class="d-flex justify-content-center gap-2">
+                <a href="{{ get_dashboard_url(user) if user else '/login' }}" class="btn btn-primary fw-bold rounded-pill">Go to my dashboard</a>
+                <a href="/login" class="btn btn-outline-secondary rounded-pill">Sign in</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
