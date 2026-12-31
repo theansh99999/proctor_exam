@@ -266,19 +266,29 @@ def dashboard(request: Request, students_page: int = 1, students_page_size: int 
 
     exam_ids = [e.id for e in exams]
 
-    # Candidates come along in the same query: the insight section reads
-    # submission.student for every row.
-    submissions = (
-        db.query(models.Submission)
-        .options(joinedload(models.Submission.student))
+    # The statistics are aggregates, so ask the database for them: one grouped
+    # query instead of loading every submission (with its candidate) into
+    # Python. At 10,000 submissions this page used to pull 10,000 ORM rows.
+    score_rows = (
+        db.query(
+            models.Submission.exam_id,
+            models.Submission.student_id,
+            func.count(models.Submission.id),
+            func.sum(models.Submission.score),
+        )
         .filter(models.Submission.exam_id.in_(exam_ids))
+        .group_by(models.Submission.exam_id, models.Submission.student_id)
         .all()
         if exam_ids else []
     )
 
-    total_percentage = sum((s.score / exam_max_map[s.exam_id] * 100) for s in submissions)
+    total_submissions = sum(row[2] for row in score_rows)
 
-    avg_score = round(total_percentage / len(submissions), 2) if submissions else 0
+    total_percentage = sum(
+        (float(row[3] or 0) / (exam_max_map.get(row[0]) or 1)) * 100 * row[2] for row in score_rows
+    )
+
+    avg_score = round(total_percentage / total_submissions, 2) if total_submissions else 0
 
 
 
@@ -324,23 +334,21 @@ def dashboard(request: Request, students_page: int = 1, students_page_size: int 
 
 
 
-    # Analytics Data
+    # Analytics Data. passing_marks is RAW MARKS (not percentage), so the
+    # comparison happens in SQL against the exam row.
 
-    pass_count = 0
+    pass_count = (
+        db.query(func.count(models.Submission.id))
+        .join(models.Exam, models.Exam.id == models.Submission.exam_id)
+        .filter(
+            models.Submission.exam_id.in_(exam_ids),
+            models.Submission.score >= func.coalesce(models.Exam.passing_marks, 0),
+        )
+        .scalar()
+        if exam_ids else 0
+    ) or 0
 
-    for s in submissions:
-
-        e = next((ex for ex in exams if ex.id == s.exam_id), None)
-
-        passing = e.passing_marks if e and e.passing_marks is not None else 0.0
-
-        # passing_marks is RAW MARKS (not percentage) - compare with submission score
-
-        if s.score >= passing:
-
-            pass_count += 1
-
-    fail_count = len(submissions) - pass_count
+    fail_count = total_submissions - pass_count
 
 
 
@@ -348,47 +356,68 @@ def dashboard(request: Request, students_page: int = 1, students_page_size: int 
 
     exam_averages = []
 
+    scores_by_exam = {}
+
+    for exam_id, _student_id, count, total in score_rows:
+
+        entry = scores_by_exam.setdefault(exam_id, [0, 0.0])
+
+        entry[0] += count
+
+        entry[1] += float(total or 0)
+
     for e in exams:
 
-        esubs = [s for s in submissions if s.exam_id == e.id]
+        entry = scores_by_exam.get(e.id)
 
-        if esubs:
+        if entry and entry[0]:
 
             trunc_title = e.title[:15] + "..." if len(e.title) > 15 else e.title
 
             exam_labels.append(trunc_title)
 
-            avg_pct = sum((s.score / exam_max_map[e.id] * 100) for s in esubs) / len(esubs)
+            avg_pct = (entry[1] / (exam_max_map.get(e.id) or 1)) * 100 / entry[0]
 
             exam_averages.append(round(avg_pct, 2))
 
 
 
-    # Student Performance Insights
+    # Student Performance Insights: aggregate per candidate, then read the names
+    # of the six that are actually shown.
 
-    student_scores = {}
+    per_student = {}
 
-    for s in submissions:
+    for exam_id, student_id, count, total in score_rows:
 
-        if s.student.name not in student_scores:
+        pct = (float(total or 0) / (exam_max_map.get(exam_id) or 1)) * 100 / count
 
-            student_scores[s.student.name] = []
+        entry = per_student.setdefault(student_id, [0, 0.0])
 
-        pct = (s.score / exam_max_map[s.exam_id]) * 100
+        entry[0] += count
 
-        student_scores[s.student.name].append(pct)
+        entry[1] += pct * count
 
-
-
-    student_averages = [{"name": name, "avg": round(sum(scores)/len(scores), 2)} for name, scores in student_scores.items()]
+    student_averages = [
+        {"student_id": student_id, "avg": round(total / count, 2) if count else 0}
+        for student_id, (count, total) in per_student.items()
+    ]
 
     student_averages.sort(key=lambda x: x["avg"], reverse=True)
-
-
 
     top_performers = student_averages[:3]
 
     low_scorers = list(reversed(student_averages[-3:])) if len(student_averages) > 3 else []
+
+    shown_ids = [row["student_id"] for row in top_performers + low_scorers]
+
+    names = {
+        user.id: user.name
+        for user in db.query(models.User).filter(models.User.id.in_(shown_ids or [0])).all()
+    } if shown_ids else {}
+
+    for row in top_performers + low_scorers:
+
+        row["name"] = names.get(row["student_id"], "Unknown candidate")
 
 
 

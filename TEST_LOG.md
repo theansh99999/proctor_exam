@@ -2082,3 +2082,19 @@ hiding the score) may read better; that is a product call, not a bug.
 Tests: `testing/test_phase49_proctoring_delta_sync.py`, 4 tests - the first sync
 creates every snapshot, a second sync touches nothing, a changed session comes
 through as exactly one row, and nulls on the core row do not keep rows stale.
+
+## Cycle 50 - the teacher dashboard asks the database for its statistics
+
+- **C50-1 (S2, fixed) the dashboard loaded every submission of every exam** with
+  the candidate attached, then reduced them in Python for six numbers and a
+  top-three list: 10,000 ORM rows at the 10k seed. It now runs one grouped
+  aggregate per (candidate, exam), one conditional count for passes and one
+  query for the six names it shows. 626 ms -> **410 ms** at 10,000 submissions,
+  payload unchanged at 0.08 MB. Numbers verified against hand-computed values:
+  mean of every attempt's percentage, pass/fail on raw marks, top and bottom
+  performers by name.
+
+Tests: `testing/test_phase50_dashboard_statistics.py`, 4 tests - the average is
+the mean of every attempt, pass/fail use raw marks, the named top and bottom
+performers survive the rewrite, and the page issues no row-by-row submission
+query.
