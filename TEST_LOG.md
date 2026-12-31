@@ -2118,3 +2118,25 @@ Seeded the 10k exam with a real paper this time (5 questions, 4 options each,
 
 Tests: `testing/test_phase46_pagination.py` gains a case that the names are
 capped and the page stays bounded with a real paper.
+
+## Cycle 52 - the proctoring review page for a heavily flagged candidate
+
+Measured at the 10k data volume with one candidate carrying 5,000 events.
+
+- **C52-1 (S2, fixed) the review page shipped the candidate's whole event
+  history.** 5,000 events rendered every description, timestamp and review form:
+  **19.48 MB** of HTML, 580 ms. It now pages at 50 events with the total in the
+  badge and the same pager as the other lists: **0.21 MB**, 129 ms.
+- **Already fine at this size, verified:** the teacher's student report
+  (0.04 MB), the candidate's own report (0.02 MB), the candidate dashboard
+  (0.03 MB), candidate performance (0.02 MB), and the admin lists - results
+  0.02 MB, users 0.13 MB, organizations 0.02 MB, audit log 0.02 MB, activity
+  0.02 MB. All paginated or naturally per-candidate.
+- **C52-2 (S3, fixed) a few glyphs the icon sweep missed.** The emoji guard only
+  covered the emoji blocks, so `ℹ️` (U+2139) and the media glyphs `⏸ ▶ ⏭ ⏰`
+  stayed in templates; they now use the inline icons, and the guard covers those
+  blocks too. Plain typographic characters (○, ─) are deliberately left alone:
+  they render from any font.
+
+Tests: `testing/test_phase46_pagination.py` gains two cases for the review page
+(one page of events, real total in the badge, paging moves through the history).

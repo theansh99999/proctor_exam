@@ -78,6 +78,9 @@ _PATHS = {
     "tool": '<path d="M14.5 4.5a4.5 4.5 0 0 0-5.6 5.9l-5 5a1.8 1.8 0 0 0 2.5 2.5l5-5a4.5 4.5 0 0 0 5.9-5.6l-2.8 2.8-2.1-2.1z"/>',
     "theme": '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none"/>',
     "door": '<path d="M5 20.5V4.5h10v16"/><line x1="3" y1="20.5" x2="21" y2="20.5"/><circle cx="12.5" cy="12" r="0.9" fill="currentColor" stroke="none"/>',
+    "play": '<path d="M8 5.5 18.5 12 8 18.5z"/>',
+    "pause": '<line x1="9" y1="5.5" x2="9" y2="18.5"/><line x1="15" y1="5.5" x2="15" y2="18.5"/>',
+    "skip": '<path d="M6 5.5 15 12 6 18.5z"/><line x1="18" y1="5.5" x2="18" y2="18.5"/>',
     "grid": '<rect x="4" y="4" width="6.5" height="6.5"/><rect x="13.5" y="4" width="6.5" height="6.5"/><rect x="4" y="13.5" width="6.5" height="6.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5"/>',
 }
 
@@ -117,6 +120,15 @@ EMOJI_TO_ICON = {
     "\u2728": "sparkles",          # ✨
     "\U0001f441\ufe0f": "eye",    # 👁️
     "\U0001f441": "eye",           # 👁
+    "\u23f8\ufe0f": "pause",       # ⏸️
+    "\u23f8": "pause",             # ⏸
+    "\u25b6\ufe0f": "play",       # ▶️
+    "\u25b6": "play",              # ▶
+    "\u23ed\ufe0f": "skip",       # ⏭️
+    "\u23ed": "skip",              # ⏭
+    "\u23f0": "clock",             # ⏰
+    "\u2139\ufe0f": "info",       # ℹ️
+    "\u2139": "info",              # ℹ
     "\u2705": "check-circle",      # ✅
     "\u274c": "x-circle",          # ❌
     "\u26a0\ufe0f": "alert",       # ⚠️

@@ -111,7 +111,7 @@
                                 <span class="badge bg-success rounded-pill">{{ icon('check-circle') }} {{ q.correct_count }} correct</span>
                                 <span class="badge bg-danger rounded-pill">{{ icon('x-circle') }} {{ q.wrong_count }} wrong</span>
                                 {% if q.skipped_count > 0 %}
-                                <span class="badge bg-secondary rounded-pill">⏭ {{ q.skipped_count }} skipped</span>
+                                <span class="badge bg-secondary rounded-pill">{{ icon('skip') }} {{ q.skipped_count }} skipped</span>
                                 {% endif %}
                                 <span class="badge bg-primary bg-opacity-25 text-primary rounded-pill">{{ q.marks }} marks</span>
                             </div>

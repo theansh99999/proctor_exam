@@ -81,7 +81,7 @@
                     </div>
                     <div class="d-flex gap-2 align-items-center">
                         {% if row.skipped %}
-                        <span class="badge bg-secondary rounded-pill px-3">⏭ Skipped</span>
+                        <span class="badge bg-secondary rounded-pill px-3">{{ icon('skip') }} Skipped</span>
                         {% elif row.is_correct %}
                         <span class="badge bg-success rounded-pill px-3">{{ icon('check-circle') }} +{{ row.marks }}</span>
                         {% else %}

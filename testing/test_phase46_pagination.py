@@ -127,6 +127,65 @@ class TestSubmissionsPagePagination(unittest.TestCase):
                         f"page 1 of a 160-candidate exam is {len(small)} bytes: rows are not bounded")
 
 
+class TestFlagsPagePagination(unittest.TestCase):
+    """A candidate with thousands of proctoring events must not ship them all."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.client = TestClient(app)
+
+    def setUp(self):
+        init_test_db()
+        self.db = TestingSessionLocal()
+        now = utc_now()
+        org = models.Organization(name="Flag Org", slug="flag-org")
+        self.db.add(org); self.db.commit()
+        teacher = models.User(email="flag-t@example.com", name="Flag T", role="teacher",
+                              organization_id=org.id, password_hash=auth.get_password_hash("Pass123!"))
+        student = models.User(email="flag-s@example.com", name="Flag S", role="student",
+                              organization_id=org.id, password_hash=auth.get_password_hash("Pass123!"))
+        self.db.add_all([teacher, student]); self.db.commit()
+        group = models.Group(name="Flag Group", teacher_id=teacher.id, organization_id=org.id)
+        self.db.add(group); self.db.commit()
+        self.exam = models.Exam(title="Flag Exam", group_id=group.id, creator_id=teacher.id,
+                                organization_id=org.id, start_time=now - timedelta(hours=2),
+                                end_time=now - timedelta(hours=1), duration_minutes=60,
+                                passing_marks=1, default_marks=1, timer_type="overall")
+        self.db.add(self.exam); self.db.commit()
+        session_row = models.ExamSession(exam_id=self.exam.id, student_id=student.id, attempt_number=1,
+                                         status="submitted", started_at=now - timedelta(hours=2),
+                                         overall_deadline=now, submitted_at=now)
+        self.db.add(session_row); self.db.commit()
+        for i in range(120):
+            self.db.add(models.CheatFlag(exam_id=self.exam.id, student_id=student.id,
+                                         exam_session_id=session_row.id, event_type="tab_switch",
+                                         severity="medium", description=f"event {i}",
+                                         validation_status="valid", is_resolved=False,
+                                         review_decision="unreviewed", timestamp=now))
+        self.db.commit()
+        self.student = student
+        self.headers = {"Authorization": f"Bearer {auth.create_access_token({'sub': teacher.email})}"}
+
+    def tearDown(self):
+        self.db.close()
+
+    def _page(self, query=""):
+        response = self.client.get(
+            f"/teacher/exam/{self.exam.id}/student/{self.student.id}/flags{query}", headers=self.headers
+        )
+        self.assertEqual(response.status_code, 200)
+        return response.text
+
+    def test_one_page_of_events_and_the_real_total(self):
+        html = self._page()
+        self.assertIn("120 Total Events", html, "the badge must show the cohort total")
+        self.assertNotIn("event 119", html, "page 1 should not carry the whole history")
+
+    def test_page_param_moves_through_the_events(self):
+        html = self._page("?page=3&page_size=50")
+        self.assertIn("event 119", html)
+
+
 class TestDashboardStudentsPagination(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -25,7 +25,7 @@ from main import app
 from testing.test_db import init_test_db
 
 # Emoji and pictographs that would need an emoji font to render.
-EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF\u2190-\u21FF\u2600-\u27BF\u2B00-\u2BFF]")
+EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF\u2100-\u21FF\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF]")
 
 
 class TestIconHelper(unittest.TestCase):

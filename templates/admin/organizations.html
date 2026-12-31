@@ -102,13 +102,13 @@
                                     {% if org.is_active %}
                                     <li>
                                         <button class="dropdown-item text-warning" onclick="updateOrgStatus({{ org.id }}, 'deactivate')">
-                                            ⏸️ Deactivate
+                                            {{ icon('pause') }} Deactivate
                                         </button>
                                     </li>
                                     {% else %}
                                     <li>
                                         <button class="dropdown-item text-success" onclick="updateOrgStatus({{ org.id }}, 'activate')">
-                                            ▶️ Activate
+                                            {{ icon('play') }} Activate
                                         </button>
                                     </li>
                                     {% endif %}

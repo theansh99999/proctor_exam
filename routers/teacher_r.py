@@ -2412,7 +2412,7 @@ def view_student_report(exam_id: int, student_id: int, request: Request, db: Ses
 
 @router.get("/exam/{exam_id}/student/{student_id}/flags", response_class=HTMLResponse)
 
-def view_student_flags(exam_id: int, student_id: int, request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def view_student_flags(exam_id: int, student_id: int, request: Request, page: int = 1, page_size: int = 50, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     exam = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
 
@@ -2437,7 +2437,28 @@ def view_student_flags(exam_id: int, student_id: int, request: Request, db: Sess
 
     student = db.query(models.User).filter(models.User.id == student_id).first()
 
-    flags = db.query(models.CheatFlag).filter(models.CheatFlag.exam_id == exam_id, models.CheatFlag.student_id == student_id).order_by(models.CheatFlag.timestamp.desc()).all()
+    # One page of events: a candidate who triggered thousands of flags used to
+    # arrive as a single 19 MB document.
+    page_size = max(1, min(int(page_size or 50), 200))
+
+    total_flags = (
+        db.query(models.CheatFlag)
+        .filter(models.CheatFlag.exam_id == exam_id, models.CheatFlag.student_id == student_id)
+        .count()
+    )
+
+    total_pages = max(1, (total_flags + page_size - 1) // page_size)
+
+    page = max(1, min(int(page or 1), total_pages))
+
+    flags = (
+        db.query(models.CheatFlag)
+        .filter(models.CheatFlag.exam_id == exam_id, models.CheatFlag.student_id == student_id)
+        .order_by(models.CheatFlag.timestamp.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
 
 
 
@@ -2466,6 +2487,16 @@ def view_student_flags(exam_id: int, student_id: int, request: Request, db: Sess
             "student": student,
 
             "flags": flags,
+
+            "total_flags": total_flags,
+
+            "page": page,
+
+            "page_size": page_size,
+
+            "total_pages": total_pages,
+
+            "page_window": _page_window(page, total_pages),
 
             "exam_session": exam_session,
 

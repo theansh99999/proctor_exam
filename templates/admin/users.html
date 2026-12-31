@@ -144,13 +144,13 @@
                                     {% if u.is_active %}
                                     <li>
                                         <button class="dropdown-item text-warning" onclick="updateUserStatus({{ u.id }}, false, null)">
-                                            ⏸️ Deactivate
+                                            {{ icon('pause') }} Deactivate
                                         </button>
                                     </li>
                                     {% else %}
                                     <li>
                                         <button class="dropdown-item text-success" onclick="updateUserStatus({{ u.id }}, true, null)">
-                                            ▶️ Activate
+                                            {{ icon('play') }} Activate
                                         </button>
                                     </li>
                                     {% endif %}

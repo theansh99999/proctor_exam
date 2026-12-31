@@ -46,7 +46,7 @@
                 <p class="text-muted small mb-0">Review raw timestamps and submit human review decisions below.</p>
             </div>
             <span class="badge bg-danger rounded-pill px-3 py-2 fs-6">
-                {{ flags|length }} Total Events
+                {{ total_flags }} Total Events
             </span>
         </div>
 
@@ -56,7 +56,7 @@
                 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                     <div class="d-flex align-items-start gap-3">
                         <span class="fs-4">
-                            {% if flag.severity == 'critical' %}{{ icon('alert') }}{% elif flag.severity == 'high' %}{{ icon('alert') }}{% elif flag.severity == 'low' %}ℹ️{% else %}{{ icon('flag') }}{% endif %}
+                            {% if flag.severity == 'critical' %}{{ icon('alert') }}{% elif flag.severity == 'high' %}{{ icon('alert') }}{% elif flag.severity == 'low' %}{{ icon('info') }}{% else %}{{ icon('flag') }}{% endif %}
                         </span>
                         <div>
                             <div class="d-flex align-items-center gap-2 mb-1">
@@ -122,6 +122,27 @@
             </div>
             {% endfor %}
         </div>
+        {% if total_pages > 1 %}
+        <div class="d-flex justify-content-center mt-4">
+            <ul class="pagination pagination-sm m-0 border-secondary border-opacity-25 shadow-sm">
+                <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+                    <a class="page-link shadow-none" href="?page={{ page - 1 }}&page_size={{ page_size }}">Prev</a>
+                </li>
+                {% for p in page_window %}
+                    {% if p is none %}
+                    <li class="page-item disabled"><span class="page-link">…</span></li>
+                    {% else %}
+                    <li class="page-item {% if p == page %}active{% endif %}">
+                        <a class="page-link shadow-none" href="?page={{ p }}&page_size={{ page_size }}">{{ p }}</a>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+                <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+                    <a class="page-link shadow-none" href="?page={{ page + 1 }}&page_size={{ page_size }}">Next</a>
+                </li>
+            </ul>
+        </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}
