@@ -25,7 +25,7 @@
             </div>
             {% if is_super_admin %}
             <div class="col-md-3">
-                <select name="org_id" class="form-select">
+                <select aria-label="Organization" name="org_id" class="form-select">
                     <option value="">All Organizations</option>
                     {% for o in org_list %}
                     <option value="{{ o.id }}" {% if current_org_id == o.id %}selected{% endif %}>{{ o.name }}</option>
@@ -34,7 +34,7 @@
             </div>
             {% endif %}
             <div class="col-md-2">
-                <select name="role" class="form-select">
+                <select aria-label="Role" name="role" class="form-select">
                     <option value="" {% if not role_filter %}selected{% endif %}>All Roles</option>
                     <option value="candidate" {% if role_filter == 'candidate' %}selected{% endif %}>Candidate</option>
                     <option value="examiner" {% if role_filter == 'examiner' %}selected{% endif %}>Examiner</option>
@@ -46,7 +46,7 @@
                 </select>
             </div>
             <div class="col-md-2">
-                <select name="status" class="form-select">
+                <select aria-label="Status" name="status" class="form-select">
                     <option value="" {% if not status_filter %}selected{% endif %}>All Status</option>
                     <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
                     <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive</option>
@@ -221,7 +221,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold">Role</label>
-                        <select name="role" class="form-select" required>
+                        <select aria-label="Role" name="role" class="form-select" required>
                             <option value="candidate">Candidate (Student)</option>
                             <option value="examiner">Examiner (Teacher)</option>
                             <option value="hr">HR (same permissions as Teacher)</option>
@@ -234,7 +234,7 @@
                     {% if is_super_admin %}
                     <div class="mb-3">
                         <label class="form-label">Organization (Optional for Super Admin)</label>
-                        <select name="organization_id" class="form-select">
+                        <select aria-label="Organization" name="organization_id" class="form-select">
                             <option value="">No Organization</option>
                             {% for o in org_list %}
                             <option value="{{ o.id }}">{{ o.name }}</option>

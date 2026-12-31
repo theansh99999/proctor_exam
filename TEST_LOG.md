@@ -430,6 +430,41 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 25 - accessibility with axe-core, not eyeballing
+
+Method: axe-core 4 driven by puppeteer against a real server on the demo dataset,
+every page loaded as the role that uses it (platform admin, org admin, teacher,
+candidate), rules `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `best-practice`.
+
+**Result: zero critical violations on all 15 pages, and 11 of the 15 pages now
+have no critical or serious violation at all.** Before the fixes there were 7
+critical `select-name` nodes across 5 pages and serious `color-contrast` on every
+single page (up to 64 nodes on the submissions page).
+
+- **C25-1 (S2, fixed) Seven `<select>` elements had no accessible name** -
+  organisation, role, status, entity-type, question-type and the two dashboard
+  filters. Each now carries an `aria-label` describing what it filters; the
+  screens look identical. Verified: `select-name` is gone everywhere.
+- **C25-2 (S2, mostly fixed) Contrast.** Bootstrap's stock `success`, `primary`,
+  `info`, `warning`, `danger` and `secondary-subtle` colours, its default link
+  blue, and the brand text in a navbar that is dark in both themes all measured
+  below the WCAG AA 4.5:1 ratio on this theme's surfaces. `static/style.css` now
+  pins a compliant colour for each, per theme, and re-running axe confirmed the
+  counts fall from every page having violations to four pages having a few.
+- **C25-3 (S3, open, logged with selectors)** What is left is four specific
+  utility combinations on four pages: `.btn-link.text-decoration-none` on the
+  admin dashboard (2 nodes), an `h2` inside a glass card on the teacher dashboard
+  (1), `.text-success` inside a card on the candidate dashboard (1), and
+  `.bg-success.text-success` badges on the candidate report (8). Each needs a
+  colour decision for that component rather than another global override, so they
+  are logged rather than guessed at the end of a run.
+
+The scanner lives at `/tmp/axe_scan.js` in this environment (axe-core and
+puppeteer-core installed there); it is not committed because it is a harness, not
+part of the product.
+
+---
+
 ## Cycle 24 - the ownership consolidation, the two big functions, and the unused imports
 
 **C22-1 done.** `teacher_r.py` now has one place for the rule: `_my_groups`,

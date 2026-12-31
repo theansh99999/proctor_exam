@@ -58,7 +58,7 @@
             </div>
             <div class="d-flex gap-2 align-items-center">
                 <input type="text" id="examSearchInput" class="form-control bg-body-tertiary border-secondary border-opacity-25 shadow-none" placeholder="🔍 Search exam..." oninput="applyFilters()" style="min-width: 180px; max-width: 220px;">
-                <select id="statusFilter" class="form-select bg-body-tertiary border-secondary border-opacity-25 shadow-none fw-medium" onchange="applyFilters()" style="min-width: 140px;">
+                <select aria-label="Filter by status" id="statusFilter" class="form-select bg-body-tertiary border-secondary border-opacity-25 shadow-none fw-medium" onchange="applyFilters()" style="min-width: 140px;">
                     <option value="all">All Status</option>
                     <option value="taken">✅ Completed</option>
                     <option value="missed">❌ Missed</option>

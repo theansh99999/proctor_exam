@@ -16,7 +16,7 @@
             </div>
             <div class="col-md-6 mb-3">
                 <label class="form-label fw-medium">Group</label>
-                <select id="exam_group" class="form-select">
+                <select aria-label="Group" id="exam_group" class="form-select">
                     {% for group in groups %}
                     <option value="{{ group.id }}">{{ group.name }}</option>
                     {% endfor %}
@@ -42,7 +42,7 @@
         <div class="row mb-4">
             <div class="col-md-3 mb-3">
                 <label class="form-label fw-medium">Timer Mode</label>
-                <select id="timer_type" class="form-select" onchange="toggleTimerSettings()">
+                <select aria-label="Timer type" id="timer_type" class="form-select" onchange="toggleTimerSettings()">
                     <option value="overall">Overall Exam Timer</option>
                     <option value="per_question">Per Question Timer</option>
                 </select>

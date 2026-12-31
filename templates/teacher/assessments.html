@@ -150,7 +150,7 @@
 
             <div class="col-md-2">
 
-                <select name="type" class="form-select">
+                <select aria-label="Assessment type" name="type" class="form-select">
 
                     <option value="" {% if not assessment_type %}selected{% endif %}>All Types</option>
 
@@ -168,7 +168,7 @@
 
             <div class="col-md-2">
 
-                <select name="status" class="form-select">
+                <select aria-label="Status" name="status" class="form-select">
 
                     <option value="" {% if not status %}selected{% endif %}>All Statuses</option>
 
@@ -190,7 +190,7 @@
 
             <div class="col-md-2">
 
-                <select name="sort_by" class="form-select">
+                <select aria-label="Sort by" name="sort_by" class="form-select">
 
                     <option value="start_time" {% if sort_by == 'start_time' %}selected{% endif %}>Start Time</option>
 

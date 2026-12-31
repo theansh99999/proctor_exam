@@ -34,7 +34,7 @@
         <div class="row mb-4">
             <div class="col-md-3 mb-3">
                 <label class="form-label fw-medium" for="timer_type">Timer Mode</label>
-                <select id="timer_type" class="form-select" onchange="toggleTimerSettings()">
+                <select aria-label="Timer type" id="timer_type" class="form-select" onchange="toggleTimerSettings()">
                     <option value="overall" {% if exam.timer_type != 'per_question' %}selected{% endif %}>Overall Exam Timer</option>
                     <option value="per_question" {% if exam.timer_type == 'per_question' %}selected{% endif %}>Per Question Timer</option>
                 </select>

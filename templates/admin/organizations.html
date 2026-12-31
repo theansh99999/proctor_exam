@@ -23,7 +23,7 @@
                 <input type="text" name="search" class="form-control" placeholder="Search by name or slug..." value="{{ search or '' }}">
             </div>
             <div class="col-md-4">
-                <select name="status" class="form-select">
+                <select aria-label="Status" name="status" class="form-select">
                     <option value="" {% if not status_filter %}selected{% endif %}>All Statuses</option>
                     <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active Only</option>
                     <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive Only</option>

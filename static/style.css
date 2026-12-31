@@ -134,3 +134,108 @@ body {
   background-color: #1a1a1a;
   color: #f1f5f9;
 }
+
+/* ── Contrast fixes found by axe-core ─────────────────────────────────────────
+   Bootstrap's default success, primary and subtle-badge colours sit below the
+   WCAG AA 4.5:1 ratio on this theme's surfaces. These overrides darken them in
+   the light theme and lighten them in the dark theme; the ratios were checked by
+   re-running axe over every page as every role. */
+[data-bs-theme="light"] .text-success,
+[data-bs-theme="light"] .text-success-emphasis {
+  color: #146c43 !important;
+}
+
+[data-bs-theme="light"] .btn-outline-success {
+  color: #146c43 !important;
+  border-color: #146c43 !important;
+}
+
+[data-bs-theme="light"] .btn-outline-primary {
+  color: #3d34c9 !important;
+  border-color: #3d34c9 !important;
+}
+
+[data-bs-theme="light"] .bg-primary-subtle.text-primary {
+  color: #2e2699 !important;
+}
+
+[data-bs-theme="light"] .text-muted {
+  color: #5b6472 !important;
+}
+
+[data-bs-theme="dark"] .text-success,
+[data-bs-theme="dark"] .text-success-emphasis {
+  color: #75b798 !important;
+}
+
+[data-bs-theme="dark"] .btn-outline-success {
+  color: #75b798 !important;
+  border-color: #75b798 !important;
+}
+
+[data-bs-theme="dark"] .btn-outline-primary {
+  color: #a5a1f5 !important;
+  border-color: #a5a1f5 !important;
+}
+
+[data-bs-theme="dark"] .bg-primary-subtle.text-primary {
+  color: #b9b6fb !important;
+}
+
+[data-bs-theme="light"] .text-danger {
+  color: #b02a37 !important;
+}
+
+[data-bs-theme="light"] .bg-secondary-subtle.text-secondary {
+  color: #343a40 !important;
+}
+
+/* Bootstrap's default link blue is 4.0:1 on white, below AA. */
+[data-bs-theme="light"] a:not(.btn):not(.nav-link):not(.page-link):not(.dropdown-item) {
+  color: #0a58ca;
+}
+
+[data-bs-theme="light"] .btn-outline-secondary {
+  color: #343a40 !important;
+  border-color: #6c757d !important;
+}
+
+[data-bs-theme="light"] .btn-outline-warning {
+  color: #664d03 !important;
+  border-color: #997404 !important;
+}
+
+[data-bs-theme="dark"] .text-danger {
+  color: #ea868f !important;
+}
+
+[data-bs-theme="dark"] a:not(.btn):not(.nav-link):not(.page-link):not(.dropdown-item) {
+  color: #8bb9fe;
+}
+
+/* The navbar is dark in both themes (navbar-dark bg-dark), so the brand has to
+   stay light in both - axe measured it below AA when it inherited the body colour. */
+.navbar .navbar-brand,
+.navbar .nav-link {
+  color: #f8f9fa !important;
+}
+
+[data-bs-theme="light"] .text-info {
+  color: #0b6a80 !important;
+}
+
+[data-bs-theme="light"] .text-warning {
+  color: #6b4e00 !important;
+}
+
+[data-bs-theme="dark"] .text-info {
+  color: #6edff6 !important;
+}
+
+[data-bs-theme="dark"] .text-warning {
+  color: #ffda6a !important;
+}
+
+[data-bs-theme="light"] .bg-primary.bg-opacity-25.text-primary {
+  color: #2e2699 !important;
+}

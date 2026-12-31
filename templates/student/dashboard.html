@@ -157,7 +157,7 @@
             <h4 class="fw-bold mb-0">Past Exams</h4>
             <div class="d-flex gap-2 align-items-center">
                 <input type="text" id="pastExamSearch" class="form-control bg-body-tertiary border-secondary border-opacity-25" placeholder="🔍 Search exams..." oninput="filterPastExams()" style="min-width: 180px; max-width: 250px;">
-                <select id="pastExamFilter" class="form-select bg-body-tertiary border-secondary border-opacity-25 fw-medium" onchange="filterPastExams()" style="min-width: 140px;">
+                <select aria-label="Filter past exams" id="pastExamFilter" class="form-select bg-body-tertiary border-secondary border-opacity-25 fw-medium" onchange="filterPastExams()" style="min-width: 140px;">
                     <option value="all">All Statuses</option>
                     <option value="completed">Completed Total</option>
                     <option value="passed">✅ Passed</option>

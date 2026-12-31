@@ -98,7 +98,7 @@
                         <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token if request.state.csrf_token else '' }}">
                         <div class="row g-2 align-items-center">
                             <div class="col-md-4">
-                                <select name="review_decision" class="form-select form-select-sm" required>
+                                <select aria-label="Review decision" name="review_decision" class="form-select form-select-sm" required>
                                     <option value="legitimate" {% if flag.review_decision == 'legitimate' %}selected{% endif %}>Legitimate (False Positive / Excused)</option>
                                     <option value="suspicious" {% if flag.review_decision == 'suspicious' %}selected{% endif %}>Suspicious (Confirmed Violation)</option>
                                     <option value="inconclusive" {% if flag.review_decision == 'inconclusive' %}selected{% endif %}>Inconclusive (Needs Further Review)</option>

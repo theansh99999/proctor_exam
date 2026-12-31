@@ -104,7 +104,7 @@
 
                     <label class="form-label fw-bold">User Registration Policy</label>
 
-                    <select class="form-select" name="user_registration_policy">
+                    <select aria-label="User registration policy" class="form-select" name="user_registration_policy">
 
                         <option value="invite_only" {% if configs.user_registration_policy.value == 'invite_only' %}selected{% endif %}>Invite / Admin Onboarding Only</option>
 

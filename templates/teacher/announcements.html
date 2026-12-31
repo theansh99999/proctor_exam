@@ -35,7 +35,7 @@
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small">Target Audience</label>
-                            <select class="form-select shadow-sm" name="target_type" id="targetTypeSelect" onchange="handleTargetTypeChange()" required>
+                            <select aria-label="Announcement target type" class="form-select shadow-sm" name="target_type" id="targetTypeSelect" onchange="handleTargetTypeChange()" required>
                                 <option value="all_assigned">All Assigned Candidates (All Groups)</option>
                                 <option value="group">Specific Group</option>
                                 <option value="assessment">Specific Assessment Cohort</option>
@@ -44,14 +44,14 @@
 
                         <div class="col-md-6" id="targetIdContainer" style="display: none;">
                             <label class="form-label fw-semibold small" id="targetIdLabel">Select Target</label>
-                            <select class="form-select shadow-sm" name="target_id" id="targetIdSelect">
+                            <select aria-label="Announcement target" class="form-select shadow-sm" name="target_id" id="targetIdSelect">
                                 <!-- Populated dynamically by JS -->
                             </select>
                         </div>
 
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small">Delivery Channel</label>
-                            <select class="form-select shadow-sm" name="channel" required>
+                            <select aria-label="Notification channel" class="form-select shadow-sm" name="channel" required>
                                 <option value="both" selected>In-App & Email (Recommended)</option>
                                 <option value="in_app">In-App Notification Only</option>
                                 <option value="email">Email Only</option>

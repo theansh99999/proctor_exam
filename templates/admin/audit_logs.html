@@ -15,7 +15,7 @@
         <form method="GET" action="/admin/audit-logs" class="row g-2 align-items-center">
             {% if is_super_admin %}
             <div class="col-md-3">
-                <select name="org_id" class="form-select">
+                <select aria-label="Organization" name="org_id" class="form-select">
                     <option value="">All Organizations</option>
                     {% for o in org_list %}
                     <option value="{{ o.id }}" {% if current_org_id == o.id %}selected{% endif %}>{{ o.name }}</option>
@@ -27,7 +27,7 @@
                 <input type="text" name="action" class="form-control" placeholder="Action (e.g. auth.login, user.create)" value="{{ action_filter or '' }}">
             </div>
             <div class="col-md-3">
-                <select name="entity_type" class="form-select">
+                <select aria-label="Entity type" name="entity_type" class="form-select">
                     <option value="" {% if not entity_filter %}selected{% endif %}>All Entities</option>
                     <option value="user" {% if entity_filter == 'user' %}selected{% endif %}>User</option>
                     <option value="organization" {% if entity_filter == 'organization' %}selected{% endif %}>Organization</option>
