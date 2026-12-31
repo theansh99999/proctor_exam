@@ -414,6 +414,45 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 22 - code quality pass and a user guide
+
+Measured, not guessed (AST scan over the non-test Python in the branch):
+
+| Metric | Value |
+|---|---|
+| Python files / lines (excluding tests) | 32,321 lines |
+| Largest modules | `routers/student_r.py` 2,867, `routers/teacher_r.py` 2,726, `modules/evaluation/service.py` 1,680 |
+| Longest functions | `evaluate_attempt` 526 lines, `submit_exam` 339, `ingest_event` 312, teacher `dashboard` 307, `process_submission` 291 |
+| Imported names never used in their file | 185 across 61 files |
+| Repeated ownership check (`teacher_id == current_user.id` and its inverse) | 23 occurrences in `teacher_r.py` |
+
+- **C22-1 (S3, open) Unused imports and duplicated ownership checks.** 185 unused
+  imported names is noise a reviewer will notice; the 23 hand-written
+  `exam.group.teacher_id != current_user.id` checks are the same rule copied
+  around, and that is exactly the shape of check that produced C11-1 (one copy
+  was missing an organization condition). A single `_owned_exam_or_403(db, exam_id,
+  user)` helper used everywhere would be both cleaner and safer, but rewriting 23
+  call sites is not something to do at the end of a run - it is queued, not done.
+- **C22-2 (S3, open) Two handlers are very large.** `evaluate_attempt` at 526
+  lines and `submit_exam`/`process_submission` at 339/291 are the hardest places
+  to change safely. Splitting them is a refactor with real regression risk; noted
+  with the numbers rather than attempted.
+
+One honest caveat on the dead-code count: a naive "function never referenced"
+scan flags 143 names, but FastAPI route handlers are referenced by their
+decorators, so most of those are false positives. The two metrics above (unused
+imports, duplicated checks) are reliable; the dead-function number is not, and is
+not reported as a finding.
+
+`docs/USER_GUIDE.md` now documents what each of the four roles actually does,
+screen by screen and in the order a person does it, plus the limits a user will
+hit: HR cannot import users (403 - documented, permission unchanged, decision
+left open), no self-service password reset, no server-side pagination yet, camera
+and phone detection unverified on hardware, and email skipped when SMTP is not
+configured. Linked from the README.
+
+---
+
 ## Cycle 21 - a one-command demo dataset, and a walkthrough on it
 
 `scripts/seed_demo.py` builds what an interview demo needs in one command: two

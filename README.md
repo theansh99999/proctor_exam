@@ -229,6 +229,7 @@ Comprehensive guides are provided in the [`docs/`](docs/) directory:
 - [`docs/DISASTER_RECOVERY.md`](docs/DISASTER_RECOVERY.md): RPO/RTO metrics, automated backups, and recovery drills.
 - [`docs/ENVIRONMENT_VARIABLES.md`](docs/ENVIRONMENT_VARIABLES.md): Complete variable dictionary with descriptions and defaults.
 - [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNBOOK.md): SRE incident response playbooks, metrics, and log tracing.
+- [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md): what each of the four roles does, screen by screen, and the current limits.
 
 ---
 
