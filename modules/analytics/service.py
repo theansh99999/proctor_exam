@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
 import models
+from core.csv_safe import csv_cell
 from time_utils import utc_now, to_utc_iso
 
 
@@ -744,10 +745,10 @@ class AnalyticsService:
             stud = r.student
             writer.writerow([
                 r.student_id,
-                stud.name if stud else "",
-                stud.email if stud else "",
+                csv_cell(stud.name if stud else ""),
+                csv_cell(stud.email if stud else ""),
                 exam.id,
-                exam.title,
+                csv_cell(exam.title),
                 r.attempt_number,
                 r.marks_obtained,
                 r.total_marks,
@@ -797,7 +798,7 @@ class AnalyticsService:
                 continue
             writer.writerow([
                 r.exam_id,
-                r.exam.title,
+                csv_cell(r.exam.title),
                 r.attempt_number,
                 r.marks_obtained,
                 r.total_marks,

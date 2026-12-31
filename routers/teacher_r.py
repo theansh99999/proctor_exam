@@ -2281,6 +2281,8 @@ import csv
 
 from io import StringIO
 
+from core.csv_safe import csv_cell
+
 
 
 @router.get("/exam/{exam_id}/export/csv")
@@ -2307,7 +2309,8 @@ def export_csv(exam_id: int, db: Session = Depends(database.get_db), current_use
 
         flag_count = db.query(models.CheatFlag).filter(models.CheatFlag.exam_id == exam_id, models.CheatFlag.student_id == sub.student_id).count()
 
-        writer.writerow([sub.student_id, sub.student.name, sub.student.email, round(sub.score, 2), sub.submitted_at.strftime('%Y-%m-%d %H:%M:%S'), flag_count])
+        submitted = sub.submitted_at.strftime('%Y-%m-%d %H:%M UTC') if sub.submitted_at else "not submitted"
+        writer.writerow([sub.student_id, csv_cell(sub.student.name), csv_cell(sub.student.email), round(sub.score, 2), submitted, flag_count])
 
 
 

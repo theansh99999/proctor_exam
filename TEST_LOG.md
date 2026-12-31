@@ -1402,3 +1402,31 @@ Suites re-run green after the change: `test_phase34_websocket_split` (11),
   service, one local in `student_r.py`). Renaming the query parameter changes a
   public API, and the local shadow is harmless, so they stay; a linter report is
   not worth an API break.
+
+## Cycle 38 (continued) - CSV exports
+
+Checked against a real server with real exports, using a candidate whose name is
+a formula and an assessment whose title contains a comma and quotes.
+
+- **C38-2 (S2, fixed) CSV formula injection in both exports.** A candidate name
+  of `=HYPERLINK("http://evil.example","click")` was written verbatim into the
+  teacher's exam export and the analytics results export. Excel, LibreOffice and
+  Google Sheets treat a leading `=`, `+`, `-` or `@` as a formula, so opening the
+  export could run it - and a candidate controls their own name. `core/csv_safe.py`
+  now prefixes such a cell with an apostrophe (the literal text is preserved,
+  nothing is evaluated); both exports pass names, emails and assessment titles
+  through it. Verified after the fix: the formula cell is gone from both files,
+  ordinary text, commas and quotes are unchanged.
+- **C38-3 (S3, fixed) the teacher export printed an unlabelled timestamp.** The
+  column said `2027-01-01 03:16:21` with no zone, so a teacher in IST read a UTC
+  value as local. It now reads `2027-01-01 03:16 UTC`. The analytics export was
+  already ISO-8601 with an offset; the two formats still differ, which is worth a
+  decision but is not wrong.
+- **Not a defect:** a submission row always has `submitted_at` (the column
+  defaults to `now()`), so the "never submitted" case cannot reach the export.
+  The guard stays as defensive code.
+
+Tests: `testing/test_phase35_csv_export_safety.py`, 5 tests - the neutraliser for
+every formula prefix and for numbers/None, the teacher export with a formula name
+and a labelled UTC timestamp, and the analytics export with a formula name and a
+formula assessment title.
