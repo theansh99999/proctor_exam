@@ -1,9 +1,10 @@
-# Morning summary (last updated at the end of cycle 23)
+# Morning summary (last updated at the end of cycle 24)
 
-Twenty-three cycles of test-and-fix on `proctoring-service-split`. Every module in
-the suite is green at this commit (354 tests discovered, plus the 18 PostgreSQL
-staging tests), verified module by module and with a five-role HTTP smoke. Nothing
-pushed to `main`, nothing deployed, nothing deleted.
+Twenty-four cycles of test-and-fix on `proctoring-service-split`. Every module in
+the suite is green at this commit (364 tests discovered, plus the 18 PostgreSQL
+staging tests), verified module by module, with a five-role HTTP smoke and the
+real-server harness at 21 of 21. Nothing pushed to `main`, nothing deployed,
+nothing deleted.
 
 ## What was tested
 
@@ -82,9 +83,10 @@ command with a verified walkthrough.
 7. The dashboard payload: paginate server-side or keep the current one-page list.
 8. Whether an HR user should be able to import a cohort (today: 403, an org admin
    does it). Documented in the user guide, permission unchanged.
-9. The ownership-check consolidation and splitting the two 300-500 line handlers -
-   queued with the plan and the numbers, deliberately not attempted at the end of
-   a run.
+9. ~~The ownership-check consolidation and the two oversized handlers~~ - done in
+   cycle 24, with a characterisation test written first. What is left of the code
+   quality list is the four files where the unused-import removal would have
+   broken syntax, and a lint configuration in CI so this does not drift again.
 
 ---
 
@@ -425,6 +427,45 @@ repeated in this run.
 
 Still unverified: real phone rendering and touch targets, and the camera/phone
 detection paths that need hardware.
+
+---
+
+## Cycle 24 - the ownership consolidation, the two big functions, and the unused imports
+
+**C22-1 done.** `teacher_r.py` now has one place for the rule: `_my_groups`,
+`_my_group_ids`, `_owned_group`, `_owned_exam` and `_require_owned_exam`. All 23
+hand-written comparisons are gone (a grep for `teacher_id == current_user.id` in
+that file returns nothing). Every call site keeps the answer it gave before:
+403 for the API and file endpoints, 404 for exam delete, 302 to the dashboard for
+the HTML pages that redirect. The flags page keeps its deliberately wider rule -
+a colleague in the same organization may review flags - and now says so in a
+comment instead of looking like a bug. `testing/test_phase30_teacher_ownership_contract.py`
+pins ten observable answers for an owner and a non-owner; it was written and run
+green **before** the refactor, so it is a real characterisation test, not a
+description of the new code.
+
+**`evaluate_attempt` split.** 527 lines to a 130-line method plus
+`_load_attempt_context`, `_section_totals`, `_pass_fail_status` and
+`_store_exam_result`. The per-question grading loop stayed inline, because that is
+where the behaviour is subtle. `_store_exam_result` deliberately reproduces the
+original create-versus-update asymmetry: identity, release state and submission
+timestamp are written once, and an update only performs the release transition,
+so turning results off in an exam cannot un-release a published result.
+
+**`submit_exam` split.** The 295-line `process_submission` closure became
+`_process_submission(db, exam_id, current_user, form_data)` at module level; the
+route is now form parsing, the threadpool call, the WebSocket broadcast and the
+redirect.
+
+**Unused imports cleared.** 115 unused imported names removed from 49 modules.
+Four files were skipped because the mechanical removal would have produced
+invalid syntax; they are listed by the tool and left alone rather than edited by
+hand at the end of a run.
+
+Verification after all of it: every module green (auth, exams, groups, dashboards,
+submissions, critical fixes, phases 1-30, notifications, timers, role navigation,
+the end-to-end acceptance test and the 18 PostgreSQL staging tests), plus the
+real-server harness at 21 of 21 checks including five concurrent submits.
 
 ---
 

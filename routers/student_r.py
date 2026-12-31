@@ -1222,6 +1222,303 @@ def take_exam(exam_id: int, request: Request, db: Session = Depends(database.get
 
 
 
+def _process_submission(db, exam_id, current_user, form_data):
+
+    """Grade and record one attempt. Runs in the threadpool from submit_exam."""
+
+
+    exam_in = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
+
+    if not exam_in:
+
+        raise HTTPException(status_code=404, detail="Exam not found")
+
+    if not AssessmentService.is_candidate_eligible(db, exam_in, current_user):
+
+        raise HTTPException(status_code=403, detail="Not authorized or assigned to this assessment")
+
+
+
+    # Check active ExamSession
+
+    exam_session = db.query(models.ExamSession).filter(
+
+        models.ExamSession.exam_id == exam_id,
+
+        models.ExamSession.student_id == current_user.id,
+
+        models.ExamSession.status == "in_progress"
+
+    ).first()
+
+
+
+    # If no active in_progress session, check if already submitted (idempotency)
+
+    if not exam_session:
+
+        latest_session = db.query(models.ExamSession).filter(
+
+            models.ExamSession.exam_id == exam_id,
+
+            models.ExamSession.student_id == current_user.id
+
+        ).order_by(models.ExamSession.attempt_number.desc()).first()
+
+        if latest_session and latest_session.status in ("completed", "submitted", "auto_submitted", "expired"):
+
+            existing_sub = db.query(models.Submission).filter(
+
+                models.Submission.exam_id == exam_id,
+
+                models.Submission.student_id == current_user.id
+
+            ).first()
+
+            return exam_in, existing_sub
+
+
+
+    questions = db.query(models.Question).options(joinedload(models.Question.options)).filter(models.Question.exam_id == exam_id).all()
+
+
+
+    # Map saved answers from question_sessions (for per-question and autosaved answers)
+
+    saved_q_answers = {}
+
+    if exam_session:
+
+        for qs in exam_session.question_sessions:
+
+            if exam_in.timer_type == "per_question":
+
+                if qs.submitted_at and to_utc(qs.submitted_at) <= to_utc(qs.deadline) + timedelta(seconds=3):
+
+                    saved_q_answers[qs.question_id] = (qs.selected_option_id, getattr(qs, "answer_text", None))
+
+            else:
+
+                saved_q_answers[qs.question_id] = (qs.selected_option_id, getattr(qs, "answer_text", None))
+
+
+
+    total_score = 0.0
+
+    now = utc_now()
+
+    evaluation_records = []
+
+
+
+    for q in questions:
+
+        saved_opt, saved_text = saved_q_answers.get(q.id, (None, None))
+
+        effective_opt_id = None
+
+        effective_text = None
+
+
+
+        if exam_in.timer_type == "per_question":
+
+            # Server-authoritative: only answers verified and saved before per-question deadline are accepted
+
+            effective_opt_id = saved_opt
+
+            effective_text = saved_text
+
+        else:
+
+            # Overall timer allows form values with fallback to autosaved session values
+
+            form_opt_val = form_data.get(f"question_{q.id}")
+
+            form_text_val = form_data.get(f"question_{q.id}_text") or form_data.get(f"question_{q.id}")
+
+            form_multi_vals = form_data.getlist(f"question_{q.id}[]")
+
+
+
+            if form_multi_vals:
+
+                effective_text = json.dumps([int(x) for x in form_multi_vals if str(x).isdigit()])
+
+                effective_opt_id = int(form_multi_vals[0]) if form_multi_vals and str(form_multi_vals[0]).isdigit() else None
+
+            elif form_opt_val and str(form_opt_val).isdigit():
+
+                effective_opt_id = int(form_opt_val)
+
+                effective_text = saved_text
+
+            elif form_text_val and not str(form_text_val).isdigit():
+
+                effective_text = str(form_text_val)
+
+                effective_opt_id = saved_opt
+
+            else:
+
+                # Fallback to autosaved session values
+
+                effective_opt_id = saved_opt
+
+                effective_text = saved_text
+
+
+
+        is_correct, marks = evaluate_question_response(q, exam_in, effective_opt_id, effective_text)
+
+        total_score += marks
+
+        evaluation_records.append({
+
+            "question_id": q.id,
+
+            "selected_option_id": effective_opt_id,
+
+            "answer_text": effective_text,
+
+            "is_correct": is_correct
+
+        })
+
+
+
+    total_score = max(0.0, total_score)
+
+
+
+    # Lock active ExamSession
+
+    if exam_session:
+
+        sub_type = form_data.get("submission_type", "manual")
+
+        exam_session.status = "submitted" if sub_type == "manual" else ("auto_submitted" if sub_type == "auto" else "completed")
+
+        exam_session.score = total_score
+
+        exam_session.submitted_at = now
+
+        exam_session.submission_type = sub_type
+
+        for qs in exam_session.question_sessions:
+
+            qs.is_locked = True
+
+
+
+    # Update or create Submission
+
+    existing_sub = db.query(models.Submission).filter(
+
+        models.Submission.exam_id == exam_id,
+
+        models.Submission.student_id == current_user.id
+
+    ).first()
+
+
+
+    if existing_sub:
+
+        existing_sub.score = total_score
+
+        existing_sub.submitted_at = now
+
+        sub_in = existing_sub
+
+        db.query(models.StudentAnswer).filter(models.StudentAnswer.submission_id == sub_in.id).delete()
+
+    else:
+
+        # Two submits can arrive together (double click, retry after a slow
+        # response). The unique constraint on (exam_id, student_id) lets one
+        # through; the other must not become a 500, it should reuse the row.
+        candidate_sub = models.Submission(
+
+            exam_id=exam_id,
+
+            student_id=current_user.id,
+
+            score=total_score,
+
+            submitted_at=now
+
+        )
+
+        try:
+
+            with db.begin_nested():
+
+                db.add(candidate_sub)
+
+                db.flush()
+
+            sub_in = candidate_sub
+
+        except IntegrityError:
+
+            sub_in = db.query(models.Submission).filter_by(
+
+                exam_id=exam_id, student_id=current_user.id
+
+            ).first()
+
+            if sub_in is None:
+
+                raise
+
+            sub_in.score = total_score
+
+            sub_in.submitted_at = now
+
+            db.query(models.StudentAnswer).filter(models.StudentAnswer.submission_id == sub_in.id).delete()
+
+
+
+    for rec in evaluation_records:
+
+        ans = models.StudentAnswer(
+
+            submission_id=sub_in.id,
+
+            exam_session_id=exam_session.id if exam_session else None,
+
+            question_id=rec["question_id"],
+
+            selected_option_id=rec["selected_option_id"],
+
+            answer_text=rec["answer_text"],
+
+            is_correct=rec["is_correct"]
+
+        )
+
+        db.add(ans)
+
+
+
+    db.flush()
+
+    if exam_session:
+
+        from modules.evaluation.service import EvaluationService
+
+        res = EvaluationService.evaluate_attempt(db, exam_session)
+
+        sub_in.score = res.marks_obtained
+
+        exam_session.score = res.marks_obtained
+
+    db.commit()
+
+    return exam_in, sub_in
+
+
 @router.post("/submit_exam/{exam_id}")
 
 async def submit_exam(exam_id: int, request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
@@ -1230,302 +1527,7 @@ async def submit_exam(exam_id: int, request: Request, db: Session = Depends(data
 
 
 
-    def process_submission():
-
-        exam_in = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
-
-        if not exam_in:
-
-            raise HTTPException(status_code=404, detail="Exam not found")
-
-        if not AssessmentService.is_candidate_eligible(db, exam_in, current_user):
-
-            raise HTTPException(status_code=403, detail="Not authorized or assigned to this assessment")
-
-
-
-        # Check active ExamSession
-
-        exam_session = db.query(models.ExamSession).filter(
-
-            models.ExamSession.exam_id == exam_id,
-
-            models.ExamSession.student_id == current_user.id,
-
-            models.ExamSession.status == "in_progress"
-
-        ).first()
-
-
-
-        # If no active in_progress session, check if already submitted (idempotency)
-
-        if not exam_session:
-
-            latest_session = db.query(models.ExamSession).filter(
-
-                models.ExamSession.exam_id == exam_id,
-
-                models.ExamSession.student_id == current_user.id
-
-            ).order_by(models.ExamSession.attempt_number.desc()).first()
-
-            if latest_session and latest_session.status in ("completed", "submitted", "auto_submitted", "expired"):
-
-                existing_sub = db.query(models.Submission).filter(
-
-                    models.Submission.exam_id == exam_id,
-
-                    models.Submission.student_id == current_user.id
-
-                ).first()
-
-                return exam_in, existing_sub
-
-
-
-        questions = db.query(models.Question).options(joinedload(models.Question.options)).filter(models.Question.exam_id == exam_id).all()
-
-
-
-        # Map saved answers from question_sessions (for per-question and autosaved answers)
-
-        saved_q_answers = {}
-
-        if exam_session:
-
-            for qs in exam_session.question_sessions:
-
-                if exam_in.timer_type == "per_question":
-
-                    if qs.submitted_at and to_utc(qs.submitted_at) <= to_utc(qs.deadline) + timedelta(seconds=3):
-
-                        saved_q_answers[qs.question_id] = (qs.selected_option_id, getattr(qs, "answer_text", None))
-
-                else:
-
-                    saved_q_answers[qs.question_id] = (qs.selected_option_id, getattr(qs, "answer_text", None))
-
-
-
-        total_score = 0.0
-
-        now = utc_now()
-
-        evaluation_records = []
-
-
-
-        for q in questions:
-
-            saved_opt, saved_text = saved_q_answers.get(q.id, (None, None))
-
-            effective_opt_id = None
-
-            effective_text = None
-
-
-
-            if exam_in.timer_type == "per_question":
-
-                # Server-authoritative: only answers verified and saved before per-question deadline are accepted
-
-                effective_opt_id = saved_opt
-
-                effective_text = saved_text
-
-            else:
-
-                # Overall timer allows form values with fallback to autosaved session values
-
-                form_opt_val = form_data.get(f"question_{q.id}")
-
-                form_text_val = form_data.get(f"question_{q.id}_text") or form_data.get(f"question_{q.id}")
-
-                form_multi_vals = form_data.getlist(f"question_{q.id}[]")
-
-
-
-                if form_multi_vals:
-
-                    effective_text = json.dumps([int(x) for x in form_multi_vals if str(x).isdigit()])
-
-                    effective_opt_id = int(form_multi_vals[0]) if form_multi_vals and str(form_multi_vals[0]).isdigit() else None
-
-                elif form_opt_val and str(form_opt_val).isdigit():
-
-                    effective_opt_id = int(form_opt_val)
-
-                    effective_text = saved_text
-
-                elif form_text_val and not str(form_text_val).isdigit():
-
-                    effective_text = str(form_text_val)
-
-                    effective_opt_id = saved_opt
-
-                else:
-
-                    # Fallback to autosaved session values
-
-                    effective_opt_id = saved_opt
-
-                    effective_text = saved_text
-
-
-
-            is_correct, marks = evaluate_question_response(q, exam_in, effective_opt_id, effective_text)
-
-            total_score += marks
-
-            evaluation_records.append({
-
-                "question_id": q.id,
-
-                "selected_option_id": effective_opt_id,
-
-                "answer_text": effective_text,
-
-                "is_correct": is_correct
-
-            })
-
-
-
-        total_score = max(0.0, total_score)
-
-
-
-        # Lock active ExamSession
-
-        if exam_session:
-
-            sub_type = form_data.get("submission_type", "manual")
-
-            exam_session.status = "submitted" if sub_type == "manual" else ("auto_submitted" if sub_type == "auto" else "completed")
-
-            exam_session.score = total_score
-
-            exam_session.submitted_at = now
-
-            exam_session.submission_type = sub_type
-
-            for qs in exam_session.question_sessions:
-
-                qs.is_locked = True
-
-
-
-        # Update or create Submission
-
-        existing_sub = db.query(models.Submission).filter(
-
-            models.Submission.exam_id == exam_id,
-
-            models.Submission.student_id == current_user.id
-
-        ).first()
-
-
-
-        if existing_sub:
-
-            existing_sub.score = total_score
-
-            existing_sub.submitted_at = now
-
-            sub_in = existing_sub
-
-            db.query(models.StudentAnswer).filter(models.StudentAnswer.submission_id == sub_in.id).delete()
-
-        else:
-
-            # Two submits can arrive together (double click, retry after a slow
-            # response). The unique constraint on (exam_id, student_id) lets one
-            # through; the other must not become a 500, it should reuse the row.
-            candidate_sub = models.Submission(
-
-                exam_id=exam_id,
-
-                student_id=current_user.id,
-
-                score=total_score,
-
-                submitted_at=now
-
-            )
-
-            try:
-
-                with db.begin_nested():
-
-                    db.add(candidate_sub)
-
-                    db.flush()
-
-                sub_in = candidate_sub
-
-            except IntegrityError:
-
-                sub_in = db.query(models.Submission).filter_by(
-
-                    exam_id=exam_id, student_id=current_user.id
-
-                ).first()
-
-                if sub_in is None:
-
-                    raise
-
-                sub_in.score = total_score
-
-                sub_in.submitted_at = now
-
-                db.query(models.StudentAnswer).filter(models.StudentAnswer.submission_id == sub_in.id).delete()
-
-
-
-        for rec in evaluation_records:
-
-            ans = models.StudentAnswer(
-
-                submission_id=sub_in.id,
-
-                exam_session_id=exam_session.id if exam_session else None,
-
-                question_id=rec["question_id"],
-
-                selected_option_id=rec["selected_option_id"],
-
-                answer_text=rec["answer_text"],
-
-                is_correct=rec["is_correct"]
-
-            )
-
-            db.add(ans)
-
-
-
-        db.flush()
-
-        if exam_session:
-
-            from modules.evaluation.service import EvaluationService
-
-            res = EvaluationService.evaluate_attempt(db, exam_session)
-
-            sub_in.score = res.marks_obtained
-
-            exam_session.score = res.marks_obtained
-
-        db.commit()
-
-        return exam_in, sub_in
-
-
-
-    exam, sub = await run_in_threadpool(process_submission)
+    exam, sub = await run_in_threadpool(_process_submission, db, exam_id, current_user, form_data)
 
 
 
