@@ -1603,3 +1603,35 @@ read what came back.
 Tests: `testing/test_phase40_bulk_import_csv.py`, 6 tests - BOM, cp1252 accents,
 semicolon, single-column file, missing email header, and row-level reporting.
 `test_phase18_teacher_bulk_import` re-run green.
+
+## Cycle 39 (continued) - the interface depended on a CDN
+
+Every page and every role crawled in a real browser, collecting page errors,
+console errors and failed requests.
+
+- **C39-7 (S1, fixed) Bootstrap came from jsDelivr.** `base.html` and the
+  maintenance page loaded Bootstrap's CSS and JS from the CDN. With that CDN
+  unreachable - a school firewall, an exam venue with no route out, an outage -
+  every page renders unstyled and `bootstrap` is undefined, so every modal, toast
+  and dropdown is dead; the exam page's submit confirmation is a Bootstrap modal.
+  Measured with the assets blocked: `bootstrap` `undefined`, buttons at the
+  browser default (grey, 1px padding), `new bootstrap.Modal(...)` throws
+  `ReferenceError`. Both files are now served by the app from
+  `static/vendor/bootstrap/` (Bootstrap 5.3.0, 233 KB + 80 KB, licence header
+  intact), and the same page reports `bootstrap` as an object, `Modal` as a
+  function and zero failed requests.
+- **Pages crawled clean:** the student dashboard, instructions, practice list,
+  report and performance pages; the teacher dashboard, group, exam settings,
+  submissions and live monitor; the admin dashboard, users, organizations, audit
+  logs, activity and platform settings. No page errors and no console errors from
+  the application's own code. The one remaining console error is the face
+  detector failing to load, which is now caught and reported without blocking
+  anything.
+- **Still third-party, by choice:** Chart.js on the three dashboards and the
+  MediaPipe/TensorFlow models. Charts are decoration and the models are optional
+  features, both loaded after the page is usable, and a failure there no longer
+  takes the page down.
+
+Tests: `testing/test_phase41_offline_assets.py`, 4 tests - the files are vendored
+and served, the teacher dashboard no longer references a Bootstrap CDN, and the
+maintenance page does not either.
