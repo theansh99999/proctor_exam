@@ -1986,7 +1986,10 @@ def edit_exam_settings_page(exam_id: int, request: Request, db: Session = Depend
 
         "end_time": exam.end_time.strftime('%Y-%m-%dT%H:%M') if exam.end_time else "",
 
-        "questions_json": json.dumps(questions_data)
+        "questions_json": json.dumps(questions_data),
+
+        # Server-rendered so the proctoring panel is correct before any fetch.
+        "proctoring_policy": db.query(models.ProctoringPolicy).filter_by(exam_id=exam.id).first()
 
     })
 

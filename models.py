@@ -772,6 +772,13 @@ class ProctoringPolicy(Base):
 
     auto_submit_threshold = Column(Integer, default=0, nullable=True) # 0 means disabled
 
+    # How long a candidate may look away from the screen before it is logged.
+    # The browser uses this value instead of a hardcoded timer.
+    look_away_threshold_seconds = Column(Integer, default=5, nullable=True)
+
+    # Detect a phone in frame during the exam.
+    phone_detection = Column(Boolean, default=True, nullable=True)
+
     risk_weights = Column(Text, nullable=True) # JSON config
 
     created_at = Column(DateTime(timezone=True), default=func.now())

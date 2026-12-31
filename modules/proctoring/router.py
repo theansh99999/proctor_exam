@@ -46,6 +46,8 @@ def to_policy_response(p: models.ProctoringPolicy) -> ProctoringPolicyResponse:
         warning_threshold=p.warning_threshold,
         violation_threshold=p.violation_threshold,
         auto_submit_threshold=p.auto_submit_threshold or 0,
+        look_away_threshold_seconds=p.look_away_threshold_seconds if p.look_away_threshold_seconds else 5,
+        phone_detection=bool(p.phone_detection) if p.phone_detection is not None else True,
         risk_weights=rw,
         created_at=p.created_at,
         updated_at=p.updated_at

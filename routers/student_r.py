@@ -2422,6 +2422,14 @@ async def log_cheat_flag(
 
             event_type = "face_not_detected"
 
+        elif "phone" in desc_l:
+
+            event_type = "phone_detected"
+
+        elif "looking away" in desc_l or "head turn" in desc_l:
+
+            event_type = "looking_away"
+
         elif "camera" in desc_l:
 
             event_type = "camera_disconnected"

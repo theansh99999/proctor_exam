@@ -71,6 +71,102 @@
         </div>
     </div>
 </div>
+
+<div class="card glass-card mb-5">
+    <div class="card-body p-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+            <div>
+                <h3 class="fw-bold mb-1">Proctoring</h3>
+                <p class="text-muted mb-0 small">What this exam watches for, and how strict it is.</p>
+            </div>
+            <span id="proctoring-save-status" class="small text-muted"></span>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="policy_webcam_required" {% if proctoring_policy and proctoring_policy.webcam_required %}checked{% endif %}>
+                    <label class="form-check-label" for="policy_webcam_required">Webcam required</label>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="policy_microphone_required" {% if proctoring_policy and proctoring_policy.microphone_required %}checked{% endif %}>
+                    <label class="form-check-label" for="policy_microphone_required">Microphone required</label>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="policy_face_detection" {% if proctoring_policy and proctoring_policy.face_detection %}checked{% endif %}>
+                    <label class="form-check-label" for="policy_face_detection">Face detection and looking away</label>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="policy_multiple_face_detection" {% if proctoring_policy and proctoring_policy.multiple_face_detection %}checked{% endif %}>
+                    <label class="form-check-label" for="policy_multiple_face_detection">Multiple faces</label>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="policy_phone_detection" {% if proctoring_policy and proctoring_policy.phone_detection %}checked{% endif %}>
+                    <label class="form-check-label" for="policy_phone_detection">Phone detection</label>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="policy_tab_switch_detection" {% if proctoring_policy and proctoring_policy.tab_switch_detection %}checked{% endif %}>
+                    <label class="form-check-label" for="policy_tab_switch_detection">Tab switching</label>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="policy_fullscreen_required" {% if proctoring_policy and proctoring_policy.fullscreen_required %}checked{% endif %}>
+                    <label class="form-check-label" for="policy_fullscreen_required">Fullscreen required</label>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="policy_copy_paste_restricted" {% if proctoring_policy and proctoring_policy.copy_paste_restricted %}checked{% endif %}>
+                    <label class="form-check-label" for="policy_copy_paste_restricted">Block copy and paste</label>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="policy_browser_focus_monitoring" {% if proctoring_policy and proctoring_policy.browser_focus_monitoring %}checked{% endif %}>
+                    <label class="form-check-label" for="policy_browser_focus_monitoring">Browser focus monitoring</label>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-3">
+                <label class="form-label fw-medium">Look away after (seconds)</label>
+                <input type="number" id="policy_look_away_threshold_seconds" class="form-control" value="{{ proctoring_policy.look_away_threshold_seconds if proctoring_policy and proctoring_policy.look_away_threshold_seconds is not none else 5 }}" min="1" max="60">
+                <div class="text-muted small">How long a candidate may look away before it is logged.</div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-medium">Warning at</label>
+                <input type="number" id="policy_warning_threshold" class="form-control" value="{{ proctoring_policy.warning_threshold if proctoring_policy and proctoring_policy.warning_threshold is not none else 3 }}" min="1" max="20">
+                <div class="text-muted small">Violations before the candidate is warned.</div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-medium">Flag at</label>
+                <input type="number" id="policy_violation_threshold" class="form-control" value="{{ proctoring_policy.violation_threshold if proctoring_policy and proctoring_policy.violation_threshold is not none else 5 }}" min="1" max="50">
+                <div class="text-muted small">Violations before the attempt is flagged.</div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-medium">Auto-submit at</label>
+                <input type="number" id="policy_auto_submit_threshold" class="form-control" value="{{ proctoring_policy.auto_submit_threshold if proctoring_policy and proctoring_policy.auto_submit_threshold is not none else 0 }}" min="0" max="50">
+                <div class="text-muted small">0 disables automatic submission.</div>
+            </div>
+        </div>
+
+        <button type="button" class="btn btn-primary fw-bold rounded-pill" onclick="saveProctoringPolicy()">
+            Save proctoring settings
+        </button>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -270,8 +366,63 @@
         }
     }
 
+
+    // ── Proctoring policy ────────────────────────────────────────────────────
+    const PROCTORING_TOGGLES = [
+        'webcam_required', 'microphone_required', 'face_detection',
+        'multiple_face_detection', 'phone_detection', 'tab_switch_detection',
+        'fullscreen_required', 'copy_paste_restricted', 'browser_focus_monitoring'
+    ];
+    const PROCTORING_NUMBERS = [
+        'look_away_threshold_seconds', 'warning_threshold',
+        'violation_threshold', 'auto_submit_threshold'
+    ];
+
+    async function loadProctoringPolicy() {
+        try {
+            const res = await fetch('/api/v1/assessments/{{ exam.id }}/proctoring-policy');
+            if (!res.ok) return;
+            const policy = await res.json();
+            PROCTORING_TOGGLES.forEach(key => {
+                const el = document.getElementById('policy_' + key);
+                if (el) el.checked = !!policy[key];
+            });
+            PROCTORING_NUMBERS.forEach(key => {
+                const el = document.getElementById('policy_' + key);
+                if (el) el.value = policy[key] === null || policy[key] === undefined ? 0 : policy[key];
+            });
+        } catch (e) {
+            console.warn('Could not load proctoring policy', e);
+        }
+    }
+
+    async function saveProctoringPolicy() {
+        const status = document.getElementById('proctoring-save-status');
+        const payload = {};
+        PROCTORING_TOGGLES.forEach(key => {
+            const el = document.getElementById('policy_' + key);
+            if (el) payload[key] = el.checked;
+        });
+        PROCTORING_NUMBERS.forEach(key => {
+            const el = document.getElementById('policy_' + key);
+            if (el) payload[key] = parseInt(el.value, 10) || 0;
+        });
+        status.innerText = 'Saving...';
+        try {
+            const res = await fetch('/api/v1/assessments/{{ exam.id }}/proctoring-policy', {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            status.innerText = res.ok ? 'Saved' : 'Could not save';
+        } catch (e) {
+            status.innerText = 'Could not save';
+        }
+    }
+
     // Initialize 
     toggleTimerSettings();
     calculateTotalMarks();
+    loadProctoringPolicy();
 </script>
 {% endblock %}

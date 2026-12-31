@@ -85,6 +85,8 @@ DEFAULT_EVENT_SEVERITY = {
     "face_not_detected": "medium",
 
     "multiple_faces": "high",
+    "phone_detected": "high",
+    "looking_away": "medium",
 
     "camera_disconnected": "high",
 
@@ -152,6 +154,10 @@ class ProctoringService:
 
                 auto_submit_threshold=6,
 
+                look_away_threshold_seconds=4,
+
+                phone_detection=True,
+
                 risk_weights=json.dumps(DEFAULT_RISK_WEIGHTS),
 
                 created_at=now,
@@ -187,6 +193,10 @@ class ProctoringService:
                 violation_threshold=6,
 
                 auto_submit_threshold=0,    # Disabled auto-submit for technical assessments
+
+                look_away_threshold_seconds=6,
+
+                phone_detection=True,
 
                 risk_weights=json.dumps(DEFAULT_RISK_WEIGHTS),
 
@@ -225,6 +235,10 @@ class ProctoringService:
                 violation_threshold=5,
 
                 auto_submit_threshold=0,    # Default disabled auto-submit
+
+                look_away_threshold_seconds=5,
+
+                phone_detection=True,
 
                 risk_weights=json.dumps(DEFAULT_RISK_WEIGHTS),
 
@@ -317,6 +331,8 @@ class ProctoringService:
             "face_not_detected": policy.face_detection,
 
             "multiple_faces": policy.multiple_face_detection,
+            "phone_detected": getattr(policy, "phone_detection", True),
+            "looking_away": policy.face_detection,
 
             "camera_disconnected": policy.webcam_required,
 

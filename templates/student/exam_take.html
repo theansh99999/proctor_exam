@@ -1105,6 +1105,9 @@
     const POLICY_TAB_SWITCH = {{ 'true' if (not policy or policy.tab_switch_detection) else 'false' }};
 
     const POLICY_COPY_PASTE = {{ 'true' if (not policy or policy.copy_paste_restricted) else 'false' }};
+    const POLICY_PHONE_DETECTION = {{ 'true' if (not policy or policy.phone_detection is none or policy.phone_detection) else 'false' }};
+    // How long a candidate may look away before it is logged, set per assessment.
+    const LOOK_AWAY_SECONDS = {{ policy.look_away_threshold_seconds if (policy and policy.look_away_threshold_seconds) else 5 }};
 
     let tabSwitchWarningShown = false; // Prevent multiple simultaneous warnings
 
@@ -1478,7 +1481,7 @@
 
                                         window.lookAwayTimer = null;
 
-                                    }, 5000);
+                                    }, LOOK_AWAY_SECONDS * 1000);
 
                                 }
 
@@ -1557,6 +1560,65 @@
 
 
 
+
+    // ── Phone detection ─────────────────────────────────────────────────────
+    // Loaded only when the assessment policy asks for it. A model or network
+    // failure disables phone detection for this attempt; it never blocks the
+    // exam and never raises an alert on its own.
+    let phoneModel = null;
+    let phoneDetectionRunning = false;
+    let phoneHitStreak = 0;
+
+    async function initializePhoneDetection() {
+        if (!POLICY_PHONE_DETECTION) return;
+        try {
+            if (!window.cocoSsd) {
+                await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js');
+                await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+            }
+            phoneModel = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+            console.log('[PROCTORING] Phone detection ready');
+            if (!phoneDetectionRunning) {
+                phoneDetectionRunning = true;
+                window.requestAnimationFrame(detectPhone);
+            }
+        } catch (e) {
+            console.warn('[PROCTORING] Phone detection unavailable', e);
+        }
+    }
+
+    function loadScript(src) {
+        return new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = src;
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.appendChild(script);
+        });
+    }
+
+    async function detectPhone() {
+        if (!phoneModel || !video || video.readyState < 2) {
+            window.setTimeout(() => window.requestAnimationFrame(detectPhone), 2000);
+            return;
+        }
+        try {
+            const predictions = await phoneModel.detect(video);
+            const phone = predictions.find(p => p.class === 'cell phone' && p.score >= 0.55);
+            if (phone) {
+                phoneHitStreak += 1;
+                // Two consecutive frames before flagging, so a hand, a reflection
+                // or a single noisy frame does not raise an alert.
+                if (phoneHitStreak >= 2 && examActive) {
+                    logCheat("Phone detected in frame.");
+                    phoneHitStreak = 0;
+                }
+            } else {
+                phoneHitStreak = 0;
+            }
+        } catch (e) { /* ignore dropped frames */ }
+        window.setTimeout(() => window.requestAnimationFrame(detectPhone), 2000);
+    }
 
     // Audio Detection (Talking)
 
@@ -1669,6 +1731,7 @@
                     video.srcObject = stream;
 
                     video.addEventListener("loadeddata", predictWebcam);
+                    initializePhoneDetection();
 
                     videoContainer.style.display = 'block';
 

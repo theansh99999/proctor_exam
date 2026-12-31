@@ -19,6 +19,8 @@ class ProctoringPolicyBase(BaseModel):
     warning_threshold: int = Field(default=3, ge=1, le=20)
     violation_threshold: int = Field(default=5, ge=1, le=50)
     auto_submit_threshold: Optional[int] = Field(default=0, ge=0, le=50) # 0 = disabled
+    look_away_threshold_seconds: Optional[int] = Field(default=5, ge=1, le=60)
+    phone_detection: bool = True
     risk_weights: Optional[Dict[str, float]] = None
 
 class ProctoringPolicyCreate(ProctoringPolicyBase):
@@ -36,6 +38,8 @@ class ProctoringPolicyUpdate(BaseModel):
     warning_threshold: Optional[int] = Field(default=None, ge=1, le=20)
     violation_threshold: Optional[int] = Field(default=None, ge=1, le=50)
     auto_submit_threshold: Optional[int] = Field(default=None, ge=0, le=50)
+    look_away_threshold_seconds: Optional[int] = Field(default=None, ge=1, le=60)
+    phone_detection: Optional[bool] = None
     risk_weights: Optional[Dict[str, float]] = None
 
 class ProctoringPolicyResponse(BaseModel):
@@ -52,6 +56,8 @@ class ProctoringPolicyResponse(BaseModel):
     warning_threshold: int = 3
     violation_threshold: int = 5
     auto_submit_threshold: Optional[int] = 0
+    look_away_threshold_seconds: Optional[int] = 5
+    phone_detection: bool = True
     risk_weights: Optional[Any] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
