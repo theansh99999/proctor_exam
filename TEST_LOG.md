@@ -1,10 +1,10 @@
-# Morning summary (last updated at the end of cycle 24)
+# Morning summary (last updated at the end of cycle 31)
 
-Twenty-four cycles of test-and-fix on `proctoring-service-split`. Every module in
-the suite is green at this commit (364 tests discovered, plus the 18 PostgreSQL
-staging tests), verified module by module, with a five-role HTTP smoke and the
-real-server harness at 21 of 21. Nothing pushed to `main`, nothing deployed,
-nothing deleted.
+Thirty-one cycles of test-and-fix on `proctoring-service-split`. Every module in
+the suite is green at this commit, verified module by module, with a five-role
+HTTP smoke, a real-server harness at 21 of 21, an axe-core accessibility pass over
+15 pages as four roles, and a quick start executed on a fresh clone. Nothing
+pushed to `main`, nothing deployed, nothing deleted.
 
 ## What was tested
 
@@ -48,6 +48,13 @@ file (fixed) and disagreed with the teacher import about a missing name (fixed),
 23 more tests never ran in CI (fixed), and the demo dataset now exists as one
 command with a verified walkthrough.
 
+Later cycles added and fixed: a ServiceNow results-push failure that returned 500
+and left nothing for the retry job (fixed), attempts that were only ever
+finalized by their own deadline and never by the exam ending (fixed), no in-app
+notification when an assessment was assigned (implemented with idempotency), and
+seven unlabelled select elements plus a theme-wide contrast problem found with
+axe-core (fixed, with an accessibility gate in CI that fails on critical only).
+
 ## Still open, and why
 
 1. **The teacher dashboard ships every student card (530 KB for 200 students).**
@@ -87,6 +94,9 @@ command with a verified walkthrough.
    cycle 24, with a characterisation test written first. What is left of the code
    quality list is the four files where the unused-import removal would have
    broken syntax, and a lint configuration in CI so this does not drift again.
+10. Two accessibility items remain (the admin dashboard's `.btn-link` count and
+    eight badge nodes on the candidate report); they need a per-component colour
+    decision, and the CI gate deliberately does not block on them.
 
 ---
 
