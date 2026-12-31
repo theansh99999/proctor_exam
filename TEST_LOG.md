@@ -440,6 +440,51 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 34 - the proctoring split, proven in remote mode
+
+Method: two real processes on one PostgreSQL database. The proctoring service ran
+as its own uvicorn (`services.proctoring.main:app`, port 8075, `PROCTORING_MODE=remote`),
+the main application ran separately on port 8074 with `PROCTORING_MODE=remote` and
+`PROCTORING_BASE_URL` pointing at it. One organization, one teacher, one exam, five
+candidates in progress.
+
+| Check | Result |
+|---|---|
+| Proctoring service health | `{"status":"ok","service":"proctoring","mode":"remote","bus":{"backend":"memory"}}` |
+| Candidate event posted to the **main app** | 200 `{"status":"logged","flag_id":1,"severity":"medium","integrity_score":...}` |
+| Event visible at the service's `GET /live/{exam_id}` | 200, snapshot `"source": "proctoring_service"` with the active candidate |
+| Same data at the app's `live-status` endpoint | 200, agrees with the service |
+| Teacher monitor page (served by the main app) | 200 and shows the event |
+| **Proctoring service killed**: candidate submits | 302 - the exam keeps working |
+| Proctoring service killed: teacher monitor page | 200 |
+| Proctoring service killed: `live-status` endpoint | 200 with the last known data |
+
+The split holds: the event crosses the process boundary, both views agree, and
+losing the service degrades the live view instead of taking an exam down.
+
+## Cycle 35 - live monitor under load across the split
+
+Conditions: same two-process setup, 20 candidates streaming proctoring events and
+5 teachers polling live status concurrently for 12 seconds, rate limiter off, one
+vCPU, load generator on the same box.
+
+| Path | Requests | p50 | p95 | p99 |
+|---|---|---|---|---|
+| Candidate event ingest (main app -> service -> DB) | 937 | 233 ms | 406 ms | 567 ms |
+| Teacher live status (main app -> service) | 242 | 228 ms | 387 ms | 573 ms |
+
+1,179 requests in 12 seconds, about 98 rps, **zero non-200 responses**. Flags
+persisted in the shared database (60 rows - the service coalesces repeated
+identical events per session rather than storing one per request), and all 20
+sessions carried an integrity score, so the score survives the boundary too.
+
+Caveats, stated plainly: one CPU core and the load generator on the same box, so
+these are floor numbers, not a capacity plan; the WebSocket fan-out was not part
+of this run (the polling endpoint was), and the in-memory bus means a single
+service instance - a Redis bus is the configuration for more than one.
+
+---
+
 ## Cycle 31 - the quick start, run on a fresh clone
 
 Method: `git clone` of the branch into an empty directory, then the README's
