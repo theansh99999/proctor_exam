@@ -90,7 +90,11 @@ class ProctoringMonitorService:
 
         store.sync_sessions_from_core(db, exam_id)
         snapshot = store.live_snapshot(db, exam_id)
-        policy = db.query(models.ProctoringPolicy).filter_by(exam_id=exam_id).first()
+        # get_or_create, not a bare query: the monolith's live payload always
+        # carried a policy (it created the category default on first read), and
+        # an examiner UI reads those keys. Returning None here made the same
+        # endpoint answer differently in embedded and remote mode.
+        policy = ProctoringMonitorService.get_or_create_policy(db, exam)
         snapshot["title"] = exam.title
         snapshot["policy"] = _policy_payload(policy)
         return snapshot

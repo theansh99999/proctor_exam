@@ -49,6 +49,17 @@ class ProctoringClient:
     ) -> Dict[str, Any]:
         raise NotImplementedError
 
+    async def live_status_async(
+        self,
+        *,
+        exam_id: int,
+        db=None,
+        viewer=None,
+        token: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Async twin of live_status, for routes that are already async."""
+        return self.live_status(exam_id=exam_id, db=db, viewer=viewer, token=token)
+
 
 class EmbeddedProctoringClient(ProctoringClient):
     mode = config.EMBEDDED
@@ -94,13 +105,22 @@ class RemoteProctoringClient(ProctoringClient):
         body = payload.model_dump() if isinstance(payload, ProctoringEventIngest) else dict(payload)
         return await self._request("POST", "/events", token, json_body=body)
 
+    async def live_status_async(self, *, exam_id, db=None, viewer=None, token=None):
+        return await self._request("GET", f"/live/{exam_id}", token)
+
     def live_status(self, *, exam_id, db=None, viewer=None, token=None):
         # Sync callers in the monolith expect a plain dict; run the request on a
-        # private event loop when there is no running one.
+        # private event loop when there is no running one. asyncio.run creates
+        # and closes that loop, so this also works from a worker thread where
+        # get_event_loop() raises "There is no current event loop".
         import asyncio
 
-        return asyncio.get_event_loop().run_until_complete(
-            self._request("GET", f"/live/{exam_id}", token)
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return asyncio.run(self._request("GET", f"/live/{exam_id}", token))
+        raise RuntimeError(
+            "live_status() cannot run inside a running event loop; await live_status_async() instead."
         )
 
 

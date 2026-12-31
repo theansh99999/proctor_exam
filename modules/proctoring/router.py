@@ -9,7 +9,7 @@ FastAPI endpoints for:
 """
 import json
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 import database, models, auth
@@ -85,21 +85,53 @@ def update_assessment_proctoring_policy(
 @router.post("/api/v1/proctoring/events")
 async def ingest_proctoring_event(
     event_in: ProctoringEventIngest,
+    request: Request,
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(auth.require_student_api)
 ):
-    """Ingests a proctoring violation from the candidate browser during exam."""
-    return await ProctoringService.ingest_event(db, current_user, event_in)
+    """Ingests a proctoring violation from the candidate browser during exam.
+
+    Goes through the proctoring service client so the endpoint works in both
+    modes: embedded runs the service in this process, remote forwards to the
+    deployed service. Calling the service directly here meant that in remote
+    mode events were still handled by the monolith, so the deployed service
+    never saw them and a teacher connected straight to its /ws route received
+    nothing.
+    """
+    from services.proctoring.client import get_proctoring_client
+
+    auth_header = request.headers.get("authorization", "")
+    token = auth_header[7:] if auth_header.lower().startswith("bearer ") else auth_header
+    return await get_proctoring_client().ingest_event(
+        payload=event_in.model_dump(),
+        db=db,
+        candidate=current_user,
+        token=token or None,
+    )
 
 # ── 3. Live Monitoring ─────────────────────────────────────────────────────────
 @router.get("/api/v1/proctoring/assessments/{exam_id}/live-status")
-def get_live_monitoring_status(
+async def get_live_monitoring_status(
     exam_id: int,
+    request: Request,
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(auth.require_examiner_api)
 ):
-    """Returns active candidate sessions, violation counts, and risk levels."""
-    return ProctoringService.get_live_exam_status(db, exam_id, current_user)
+    """Returns active candidate sessions, violation counts and risk levels.
+
+    Same mode switch as ingest: embedded answers from this process, remote asks
+    the deployed proctoring service, which owns live proctoring state.
+    """
+    from services.proctoring.client import get_proctoring_client
+
+    auth_header = request.headers.get("authorization", "")
+    token = auth_header[7:] if auth_header.lower().startswith("bearer ") else auth_header
+    return await get_proctoring_client().live_status_async(
+        exam_id=exam_id,
+        db=db,
+        viewer=current_user,
+        token=token or None,
+    )
 
 # ── 4. Session Event History & Timeline ───────────────────────────────────────
 @router.get("/api/v1/proctoring/sessions/{session_id}/events", response_model=List[ProctoringEventResponse])

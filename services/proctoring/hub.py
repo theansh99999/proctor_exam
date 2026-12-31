@@ -15,13 +15,16 @@ The hub owns two things:
    the service's own /ws/{id} route use serve_teacher_socket(), so there is one
    implementation of the token, role, ownership and maintenance checks.
 """
+import asyncio
 import logging
 from typing import Any, Dict, Optional
+from urllib.parse import quote
 
 from fastapi import WebSocket, WebSocketDisconnect, status
 
 import auth
 import database
+from services.proctoring import config
 from services.proctoring.bus import get_bus
 
 logger = logging.getLogger("examproctor.proctoring.hub")
@@ -144,3 +147,67 @@ async def serve_teacher_socket(websocket: WebSocket, teacher_id: int) -> None:
             await websocket.receive_text()  # keep-alive; events are pushed
     except WebSocketDisconnect:
         manager.disconnect(websocket, teacher_id)
+
+
+def service_ws_url(teacher_id: int, token: str) -> str:
+    """The service's own live-monitor socket URL, built from PROCTORING_BASE_URL."""
+    base = config.base_url()
+    scheme = "wss" if base.lower().startswith("https") else "ws"
+    host_path = base.split("://", 1)[-1].rstrip("/")
+    return f"{scheme}://{host_path}/ws/{int(teacher_id)}?token={quote(token, safe='')}"
+
+
+async def relay_teacher_socket(websocket: WebSocket, teacher_id: int) -> None:
+    """
+    Remote mode: hand the browser's live-monitor socket to the deployed service.
+
+    In remote mode the monolith no longer handles proctoring events, so its own
+    bus stays silent and a teacher socket opened here would receive nothing for
+    the whole exam. Instead the monolith keeps the URL the pages already use
+    (/ws/teacher/{id}) and pipes it to the service's /ws/{teacher_id}, which
+    authenticates the teacher with the same token and does the delivery.
+    """
+    token = _extract_token(websocket)
+    if not token:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+    try:
+        import websockets
+    except ImportError:  # pragma: no cover - websockets ships with uvicorn[standard]
+        logger.warning("[PROCTORING_HUB] websockets client unavailable; cannot relay to the service.")
+        await websocket.close(code=1011, reason="Live monitor relay unavailable")
+        return
+
+    url = service_ws_url(teacher_id, token)
+    try:
+        upstream = await websockets.connect(url, open_timeout=5)
+    except Exception as exc:
+        logger.warning("[PROCTORING_HUB] Proctoring service socket refused (%s).", type(exc).__name__)
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    await websocket.accept()
+
+    async def pump_upstream_to_browser() -> None:
+        async for message in upstream:
+            await websocket.send_text(message if isinstance(message, str) else message.decode())
+
+    async def pump_browser_to_upstream() -> None:
+        while True:
+            await websocket.receive_text()  # keep-alive only; events are pushed
+
+    pumps = [asyncio.create_task(pump_upstream_to_browser()), asyncio.create_task(pump_browser_to_upstream())]
+    try:
+        done, pending = await asyncio.wait(pumps, return_when=asyncio.FIRST_COMPLETED)
+        for task in pending:
+            task.cancel()
+        for task in done:
+            if task.exception() and not isinstance(task.exception(), WebSocketDisconnect):
+                logger.info("[PROCTORING_HUB] Teacher relay ended: %s", task.exception())
+    finally:
+        for task in pumps:
+            task.cancel()
+        try:
+            await upstream.close()
+        except Exception:
+            pass

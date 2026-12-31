@@ -13,6 +13,7 @@ Mounted at PROCTORING_MOUNT_PATH when PROCTORING_MODE=embedded; run as its own
 process (services.proctoring.main:app) when PROCTORING_MODE=remote.
 """
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, WebSocket
 from sqlalchemy.orm import Session
@@ -30,10 +31,26 @@ logger = logging.getLogger("examproctor.proctoring.app")
 
 
 def create_proctoring_app() -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # The service's own WebSocket route is only useful if this process is
+        # subscribed to the bus and the bus is running: without this, a teacher
+        # connected straight to /ws/{teacher_id} received nothing at all.
+        from services.proctoring.hub import get_hub
+
+        get_hub()
+        await get_bus().start()
+        logger.info("[PROCTORING_APP] bus started: %s", get_bus().health())
+        try:
+            yield
+        finally:
+            await get_bus().close()
+
     app = FastAPI(
         title="ExamProctor Proctoring Service",
         description="Proctoring event ingest, live monitoring and proctoring-owned state.",
         version="1.0.0",
+        lifespan=lifespan,
     )
 
     @app.get("/health")

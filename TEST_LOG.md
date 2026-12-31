@@ -1253,3 +1253,118 @@ hardware.
    fix to be effective in production).
 6. Alembic instead of the hand-rolled migration runner.
 7. Pool sizing per worker / pgbouncer if worker count grows.
+
+## Cycle 37 - the WebSocket path across the split
+
+Two real processes (monolith on :8068, proctoring service on :8069, shared
+PostgreSQL, `PROCTORING_MODE=remote`), 20 candidate sockets posting events and 5
+teacher sockets subscribed - three through the monolith URL the pages actually
+open, two straight on the service.
+
+- **C37-1 (S1, fixed) in remote mode the deployed service never saw a proctoring
+  event.** `POST /api/v1/proctoring/events` and
+  `GET /api/v1/proctoring/assessments/{id}/live-status` called the service
+  in-process regardless of `PROCTORING_MODE`. So the monolith handled every
+  event itself: the service's database tables stayed empty, its live snapshot
+  was empty, and a teacher connected to its `/ws/{teacher_id}` received **0 of 20
+  events** for the whole exam. Both routes now go through
+  `get_proctoring_client()`, forwarding the caller's own bearer token.
+  Measured after the fix: **20 of 20 delivered, 0 errors.**
+- **C37-2 (S1, fixed) the service process never started its bus.** There was no
+  lifespan on the service app, so `get_hub()` was never called and
+  `get_bus().start()` never ran: even a service that did receive an event had
+  nothing subscribed to hand it to a socket. Added a lifespan that attaches the
+  hub, starts the bus, logs its health and closes it on shutdown.
+  `/health` now reports `subscribers: 1`; before the fix it was `0`.
+- **C37-3 (S1, fixed) in remote mode a teacher's live monitor went silently
+  dead.** Both teacher pages open `ws://<host>/ws/teacher/{id}` on the monolith,
+  and the monolith's own bus is silent once events go to the service - measured
+  **0 of 20 events** on those sockets. The route now relays to the service's
+  `/ws/{teacher_id}` in remote mode (token forwarded, both directions pumped,
+  upstream closed when either side drops), and serves in-process as before when
+  embedded. Measured after the fix: **12 of 12 relayed, 0 errors**.
+- **C37-4 (S2, fixed) the live-status payload changed shape behind the split.**
+  The service snapshot had no `student_name`, `student_email` or `session_id`,
+  and returned `policy: null` for an exam whose policy had never been created,
+  while the monolith payload had all four. An examiner UI reads those keys. The
+  service snapshot now carries them (`session_id` as an alias of the exam-session
+  id) and gets-or-creates the category default policy exactly as the monolith
+  did, so embedded and remote answer identically. Caught by
+  `test_phase5_proctoring`, which failed on the switch until this was fixed.
+- **C37-5 (S3, fixed) the remote client's sync live-status call was unusable
+  from a thread.** It used `asyncio.get_event_loop().run_until_complete(...)`,
+  which raises "There is no current event loop in thread" inside FastAPI's
+  threadpool. Added `live_status_async` for async routes; the sync form now uses
+  `asyncio.run` and refuses loudly inside a running loop.
+
+### Measured
+
+| path | events delivered | latency |
+| --- | --- | --- |
+| monolith URL, relayed (3 teachers) | 12 of 12 | p50 795 ms, max 942 ms under 20 concurrent posts |
+| service URL, direct (2 teachers) | 8 of 8 | p50 756 ms, max 905 ms under 20 concurrent posts |
+| single isolated event | 1 of 1 | 18-42 ms |
+| before the fixes | 0 of 20 on the service, 0 of 20 on the monolith URL | - |
+
+The ~750-800 ms figures are 20 events posted at once through one uvicorn worker
+on one CPU core, so they include ingest queueing, not just socket delivery; the
+isolated number is the delivery cost. These are floors, not capacity.
+
+- **Auth on the socket:** no token and a teacher asking for another teacher's
+  stream are both refused at the handshake (HTTP 403 before accept), on the
+  service route and through the relay. Verified both ways.
+- **Reconnect:** a teacher socket cancelled mid-exam and reopened receives new
+  events (4 of 4 through the relay). Events that arrive while the socket is down
+  are not replayed - the live monitor is a live feed, and the page reloads the
+  snapshot on connect. Worth knowing, not a defect.
+- **Teacher drop mid-exam:** with a teacher's socket vanishing while 4 events
+  were in flight, ingest still returned 200 for all of them, the service stayed
+  healthy and the other teacher kept receiving.
+- **Handshake window:** an event posted in the few hundred milliseconds between
+  the browser's socket opening and the server registering it is dropped. The
+  socket sends no "subscribed" frame, so a client cannot know. Documented, not
+  changed (a client-side wait would be the fix, and no client waits today).
+
+### Redis: the bus across two replicas, proven
+
+A real Redis 6.2.14 server was available in this environment (bundled with the
+`redislite` wheel, since no `redis-server` package is installed). Two service
+replicas were started against it with `PROCTORING_BUS_BACKEND=redis` and the same
+`REDIS_URL`; one teacher socket on each, 4 events ingested through replica A:
+
+- both replicas reported `backend: redis, listener: true`;
+- replica A's socket received 4, replica B's socket received 4 - every event
+  reached a process that never saw the request;
+- **exactly one copy each**, no duplicates: the publisher dispatches locally and
+  drops its own echo from the broker (origin id);
+- cross-process latency p50 10 ms (A) and 11 ms (B), max 31-34 ms.
+
+So the in-memory bus is single-replica by construction and the split is safe to
+run more than once **only with Redis configured**. That remains a decision for
+Ansh: the default deployment is one service replica today.
+
+### Tests added
+
+`testing/test_phase34_websocket_split.py`, 11 tests: both monolith routes go
+through the client and forward the caller's token; the embedded live payload
+keeps the monolith keys; the remote client's async live-status hits
+`GET /live/{id}` with the bearer; the sync form refuses a running loop; the
+service lifespan attaches the hub (subscribers 1); the relay URL follows the base
+URL scheme and encodes the token; remote mode relays while embedded serves
+in-process; the Redis bus tags its origin, ignores its own echo and delivers a
+foreign replica's message once.
+
+Suites re-run green after the change: `test_phase34_websocket_split` (11),
+`test_phase5_proctoring` (12), `test_phase12_proctoring_service` (16),
+`test_phase16_proctoring_detection` (5), `test_phase19_route_regressions` (5),
+`test_phase27_csrf_api`, `test_phase30_teacher_ownership_contract` (10),
+`test_phase21_security_regressions` (2), `test_phase13_role_scoping` (7).
+
+### Decisions for Ansh
+
+1. Redis is now required for more than one service replica (proven above). One
+   replica on the in-memory bus is correct, and is what the default config does.
+2. The monolith relays teacher sockets in remote mode rather than the pages
+   connecting to the service directly. Relay keeps every existing URL working and
+   needs no CORS or second hostname; the cost is one extra hop per message
+   (~10 ms measured) and the monolith must be able to reach the service's socket.

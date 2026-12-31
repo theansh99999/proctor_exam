@@ -230,12 +230,17 @@ def mirror_ingest_result(db: Session, candidate: Any, event_in: Any, result: Dic
 
 
 # ── Read models ───────────────────────────────────────────────────────────────
-def _session_payload(row: ProctoringSession) -> Dict[str, Any]:
+def _session_payload(row: ProctoringSession, student=None) -> Dict[str, Any]:
     now = utc_now()
     deadline = to_utc(row.overall_deadline)
     remaining = max(0, int((deadline - now).total_seconds())) if deadline else None
     return {
         "proctoring_session_id": row.id,
+        # session_id keeps the key the monolith's live payload has always used,
+        # so an examiner UI or API client reads the same shape in both modes.
+        "session_id": row.exam_session_id,
+        "student_name": getattr(student, "name", None) or "Unknown",
+        "student_email": getattr(student, "email", "") or "",
         "exam_session_id": row.exam_session_id,
         "exam_id": row.exam_id,
         "student_id": row.student_id,
@@ -290,10 +295,17 @@ def live_snapshot(db: Session, exam_id: int, event_limit: int = 100) -> Dict[str
         .filter(ProctoringEvent.exam_id == exam_id, ProctoringEvent.validation_status == "valid")
         .count()
     )
+    students = {}
+    student_ids = [row.student_id for row in sessions if row.student_id is not None]
+    if student_ids:
+        students = {
+            user.id: user
+            for user in db.query(models.User).filter(models.User.id.in_(student_ids)).all()
+        }
     return {
         "exam_id": exam_id,
         "source": "proctoring_service",
-        "active_candidates": [_session_payload(row) for row in sessions],
+        "active_candidates": [_session_payload(row, students.get(row.student_id)) for row in sessions],
         "recent_events": [_event_payload(row) for row in events],
         "total_candidates": len(sessions),
         "total_violations": total_violations,
