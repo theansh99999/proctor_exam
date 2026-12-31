@@ -414,6 +414,43 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 20 - persona walkthroughs
+
+Judged as people doing a job, on a real server, not as routes.
+
+**Org head onboarding a second department.** Creating a teacher through the admin
+API returned 201 with the right organization, and that new teacher could create
+their own group straight away. This path works.
+
+**A messy 200-row sheet.** 194 real rows (190 generated plus a duplicate, a row
+of spaces and a row with no `@`), with mixed-case and space-padded emails, blank
+names, blank lines and an extra column the app does not use: 191 imported, 3
+rejected with a specific reason each (invalid or missing email, duplicate
+address). Emails are stored lowercased and trimmed, the duplicate is stored once,
+blank lines are skipped and unknown columns are ignored. This is the behaviour a
+person would hope for.
+
+- **C20-1 (S3, fixed) The two imports disagreed about a missing name.** A row
+  without a name was rejected by the admin import ("Missing user name") while the
+  teacher's group import derives a name from the address, so the same sheet
+  behaved differently depending on which screen it was pasted into. The admin
+  import now derives the same way (`Nameless.Person@Example.com` becomes
+  "Nameless Person"). Regression test added.
+- **C20-2 (S3, decision) An HR user cannot import a cohort at all.** HR
+  normalises to examiner, and both user-import endpoints require an org admin, so
+  the persona "HR user importing a 200-row sheet" is impossible today: 403. Either
+  HR should get the import scoped to their own organization, or the answer is
+  "an org admin does the import" and it belongs in the user guide.
+
+**A candidate on a phone with a bad connection** could not be simulated honestly
+in this environment: there is no throttling or packet loss harness here, and the
+headless browser will not emulate a real phone. The parts that can be tested
+without that - the exam page rendering at a narrow width, answers saved before
+and after the deadline, the timer state after expiry - were covered in cycles 7,
+9 and 17.
+
+---
+
 ## Cycle 19 - the rest of the suite, five roles over HTTP, stale doc claims
 
 - **C19-1 (Medium, fixed) 23 more tests never ran in CI.** `test_auth`,

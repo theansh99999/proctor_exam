@@ -150,6 +150,16 @@ class TestAdminImportUploadLimits(unittest.TestCase):
                                     files={"file": ("bad.csv", bytes(range(128, 256)) * 10, "text/csv")})
         self.assertEqual(response.status_code, 400)
 
+    def test_row_without_a_name_gets_one_from_the_email(self):
+        response = self.client.post("/api/v1/admin/users/bulk-import", headers=self.a,
+                                    data={"csv_text": "email,name,role\n  Nameless.Person@Example.com  ,,teacher"})
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(body["successful_imports"], 1, body)
+        user = self.db.query(models.User).filter_by(email="nameless.person@example.com").first()
+        self.assertIsNotNone(user)
+        self.assertEqual(user.name, "Nameless Person")
+
     def test_malformed_row_reports_an_error_instead_of_500(self):
         response = self.client.post("/api/v1/admin/users/bulk-import", headers=self.a,
                                     data={"csv_text": "email,name\nbrokenrowwithoutcolumns"})

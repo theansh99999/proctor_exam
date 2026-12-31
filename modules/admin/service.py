@@ -1340,9 +1340,10 @@ class AdminService:
                 continue
 
             if not name:
-                failed += 1
-                errors.append({"row": row_idx, "email": email, "reason": "Missing user name."})
-                continue
+                # Same rule as the teacher's group import: a row without a name
+                # gets one derived from the address, so the same sheet imports
+                # the same way whichever screen it is pasted into.
+                name = email.split("@")[0].replace(".", " ").replace("_", " ").title() or email
 
             if len(name) > 200:
                 failed += 1
