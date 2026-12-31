@@ -24,7 +24,7 @@
                 <div class="text-end">
                     <div class="text-muted small text-uppercase fw-bold">Integrity Score</div>
                     <h2 class="fw-bold mb-0 {% if exam_session and exam_session.integrity_score < 50 %}text-danger{% elif exam_session and exam_session.integrity_score < 80 %}text-warning{% else %}text-success{% endif %}">
-                        {{ exam_session.integrity_score if exam_session and exam_session.integrity_score is not None else 100.0 }}%
+                        {{ exam_session.integrity_score if exam_session and exam_session.integrity_score is not none else 100.0 }}%
                     </h2>
                 </div>
                 <div>

@@ -412,9 +412,13 @@ class AdminService:
         }
 
         # 4. Integration failures summary
-        int_query = db.query(models.IntegrationLog).filter(models.IntegrationLog.status == "error")
+        int_query = db.query(models.IntegrationLog).filter(
+            models.IntegrationLog.status.in_(("failed", "error"))
+        )
         if effective_org_id:
-            int_query = int_query.join(models.IntegrationConfig).filter(models.IntegrationConfig.organization_id == effective_org_id)
+            # IntegrationLog carries the organization itself; there is no
+            # relationship to IntegrationConfig to join through.
+            int_query = int_query.filter(models.IntegrationLog.organization_id == effective_org_id)
         int_fail_count = int_query.count()
         int_recent_fails = int_query.order_by(desc(models.IntegrationLog.created_at)).limit(5).all()
 
@@ -423,8 +427,8 @@ class AdminService:
             "recent": [
                 {
                     "id": i.id,
-                    "event_type": i.event_type,
-                    "error_message": i.error_message,
+                    "event_type": i.operation,
+                    "error_message": i.error_details,
                     "created_at": i.created_at.isoformat() if i.created_at else None
                 }
                 for i in int_recent_fails

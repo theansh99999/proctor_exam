@@ -174,6 +174,11 @@ def home(request: Request):
 @app.get("/run-tests")
 def run_tests_endpoint():
     from fastapi.responses import HTMLResponse
+
+    # The suite runs synchronously and can take minutes: never expose it in
+    # production, where a single request would tie up a worker and leak results.
+    if IS_PRODUCTION:
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
     try:
         from testing.test_runner import run_all_tests_and_get_report
     except ModuleNotFoundError:

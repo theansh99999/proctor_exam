@@ -308,9 +308,9 @@
                                         <small class="text-muted fw-bold me-2">🕒 {{ exam.start_time.strftime('%b %d, %I:%M %p') }}</small>
                                     </div>
                                     <div class="mt-1">
-                                        {% if now < exam.start_time %}
+                                        {% if to_utc(now) < to_utc(exam.start_time) %}
                                         <span class="badge px-3 py-2" style="background-color: var(--surface-color); color: var(--text-color); border: 1px dashed var(--border-color);">⏳ Scheduled</span>
-                                        {% elif now > exam.end_time %}
+                                        {% elif to_utc(now) > to_utc(exam.end_time) %}
                                         <span class="badge bg-success bg-opacity-25 text-success border border-success px-3 py-2 fw-bold">✅ Completed</span>
                                         {% else %}
                                         <span class="badge bg-danger text-white border border-danger px-3 py-2 fw-bold pulse-badge shadow-sm">🔴 Live</span>
@@ -323,7 +323,7 @@
                                             Manage
                                         </button>
                                         <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 mt-2" style="border-radius: 12px; overflow: hidden; background-color: var(--surface-color);">
-                                            {% if now >= exam.start_time and now <= exam.end_time %}
+                                            {% if to_utc(now) >= to_utc(exam.start_time) and to_utc(now) <= to_utc(exam.end_time) %}
                                                 <li><a class="dropdown-item fw-bold text-danger py-2" href="/teacher/exam/{{ exam.id }}/monitor">📡 Monitor Live</a></li>
                                             {% endif %}
                                             <li><a class="dropdown-item fw-bold text-primary py-2" href="/teacher/exam/{{ exam.id }}/submissions">📊 View Results</a></li>

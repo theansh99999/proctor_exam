@@ -181,9 +181,17 @@ class BlueprintService:
         db: Session,
         current_user: models.User,
         subject: Optional[str] = None,
-        org_id: Optional[int] = None
+        org_id: Optional[int] = None,
+        assessment_type: Optional[str] = None,
+        include_archived: bool = False
     ) -> List[models.AssessmentBlueprint]:
-        query = db.query(models.AssessmentBlueprint).filter(models.AssessmentBlueprint.is_archived == False)
+        query = db.query(models.AssessmentBlueprint)
+        if not include_archived:
+            query = query.filter(models.AssessmentBlueprint.is_archived == False)
+        if assessment_type:
+            query = query.filter(models.AssessmentBlueprint.assessment_type == assessment_type)
+        if subject:
+            query = query.filter(models.AssessmentBlueprint.subject == subject)
 
         if is_super_admin(current_user):
             if org_id is not None:
