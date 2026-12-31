@@ -220,6 +220,16 @@
 
     {% if user and user.role == 'student' %}
     <script>
+                // Icons arrive as names, so the dropdown never depends on an
+                // emoji font: the same inline SVG the rest of the UI uses.
+                const NOTIF_ICONS = {
+                    active: '{{ icon("dot")|e }}',
+                    upcoming: '{{ icon("calendar")|e }}'
+                };
+                function notifIcon(type) {
+                    return NOTIF_ICONS[type] || '{{ icon("bell")|e }}';
+                }
+
         async function fetchStudentNotifications() {
             try {
                 const response = await fetch('/student/notifications');
@@ -264,7 +274,7 @@
                                     <div class="d-flex align-items-start border-start border-3 ps-3 border-${colorClass} position-relative py-1">
                                         <div class="flex-grow-1">
                                             <p class="mb-1 fw-bold text-body-emphasis" style="font-size: 0.90rem; line-height: 1.4;">
-                                                <span class="me-1">${notif.icon}</span> ${notif.title}
+                                                <span class="me-1">${notifIcon(notif.type)}</span> ${notif.title}
                                             </p>
                                             <small class="text-muted fw-bold d-block mt-1" style="font-size: 0.75rem;">${notif.message}</small>
                                             ${notif.urgent && notif.type === 'upcoming' ? '<span class="badge bg-danger mt-2">Starts soon!</span>' : ''}

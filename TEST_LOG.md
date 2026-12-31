@@ -2031,3 +2031,35 @@ Still open for Ansh:
   and 3.0 - hence 300%. The seeder now builds a realistic paper (5 questions x
   2 marks = 10 marks, pass at 5) and scores within it, and the page shows
   "8.0 / 10.0" and 80.0%, which is correct.
+
+## Cycle 48 - end-to-end candidate run in a real browser, and a result-release leak
+
+Drove a full attempt in Chrome with fake camera and microphone
+(`--use-fake-device-for-media-stream`): sign in, open the instructions, tick the
+rules box, start the exam past the system-check gate, answer all five questions,
+submit, and read the pages afterwards. The attempt completed, the server graded
+it 10/10 against the paper, and the candidate landed back on the dashboard.
+
+- **C48-1 (S2, fixed) an unreleased result was visible on the student dashboard.**
+  With `exams.results_released = false`, `/student/my_report/{id}` correctly
+  answered "Results under evaluation", but the dashboard showed the score, the
+  percentage, the class average and the pass/fail charts for that attempt - and
+  so did the score trajectory. A candidate could read a grade the examiner had
+  not released. The dashboard now applies the same rule as the report page (exam
+  released, or this candidate's own `ExamResult.is_released`), lists the attempt
+  as "Under evaluation" instead of a score, and leaves the average and charts to
+  released results only. The performance analytics service already filtered this
+  way, so the dashboard was the odd one out.
+- **C48-2 (S3, fixed) notification payloads shipped emoji** (`📅`, `🔴`) that the
+  bell dropdown printed directly. They now send icon names and the page draws
+  the same inline SVG as the rest of the UI. Also dropped icons from `<option>`
+  elements, which browsers render as text only.
+
+Tests: `testing/test_phase48_result_release.py`, 4 tests - the unreleased score
+and percentage are absent from the dashboard, the average does not move, the
+report page still says under evaluation, and releasing the exam makes the result
+appear in both places.
+
+Open for Ansh: with the attempt hidden, the dashboard reads "Exams Attempted 0"
+right after submitting. Counting pending attempts as attempted (while still
+hiding the score) may read better; that is a product call, not a bug.

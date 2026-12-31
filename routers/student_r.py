@@ -112,7 +112,7 @@ def get_student_notifications(db: Session = Depends(database.get_db), current_us
 
                 "type": "upcoming",
 
-                "icon": "📅",
+                "icon": "calendar",
 
                 "title": f"{exam.title} — Upcoming",
 
@@ -134,7 +134,7 @@ def get_student_notifications(db: Session = Depends(database.get_db), current_us
 
                 "type": "active",
 
-                "icon": "🔴",
+                "icon": "dot",
 
                 "title": f"{exam.title} — LIVE NOW",
 
@@ -181,6 +181,32 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
     past_exams = []
 
     completed_submissions = {sub.exam_id: sub for sub in db.query(models.Submission).filter(models.Submission.student_id == current_user.id).all()}
+
+    # A result the examiner has not released must not be visible anywhere - the
+    # dashboard used to show the score, the class average and the charts for it
+    # while /student/my_report answered "under evaluation". Same rule as that
+    # page: the exam is released, or this candidate's own result is.
+    released_exam_ids = {e.id for e in exams if getattr(e, "results_released", False)}
+
+    if completed_submissions:
+
+        released_exam_ids |= {
+            r.exam_id
+            for r in db.query(models.ExamResult)
+            .filter(
+                models.ExamResult.student_id == current_user.id,
+                models.ExamResult.is_released.is_(True),
+            )
+            .all()
+        }
+
+    pending_submissions = {
+        exam_id: sub for exam_id, sub in completed_submissions.items() if exam_id not in released_exam_ids
+    }
+
+    completed_submissions = {
+        exam_id: sub for exam_id, sub in completed_submissions.items() if exam_id in released_exam_ids
+    }
 
 
 
@@ -229,6 +255,10 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
             pct = round((completed_submissions[exam.id].score / exam_max_map[exam.id]) * 100, 2)
 
             past_exams.append({"exam": exam, "score": completed_submissions[exam.id].score, "percentage": pct, "max_marks": exam_max_map[exam.id]})
+
+        elif exam.id in pending_submissions:
+
+            past_exams.append({"exam": exam, "score": "Pending", "percentage": 0, "max_marks": exam_max_map[exam.id]})
 
         elif now < st:
 
