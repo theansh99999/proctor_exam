@@ -2520,6 +2520,23 @@ def api_edit_exam(
         .filter(models.Question.exam_id == exam_id)
         .count()
     )
+    live_attempts = (
+        db.query(models.ExamSession)
+        .filter(models.ExamSession.exam_id == exam_id,
+                models.ExamSession.status.in_(["in_progress", "submitted", "auto_submitted"]))
+        .count()
+    )
+    if live_attempts:
+        added = [q for q in exam_data.questions if q.id is None]
+        if added:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"{live_attempts} candidate attempt(s) already exist for this assessment, so a question "
+                    "cannot be added: anyone sitting it now would be graded out of a paper they never saw. "
+                    "Create a new assessment instead."
+                ),
+            )
     if answered:
         incoming_q_ids = {q.id for q in exam_data.questions if q.id is not None}
         removed_questions = [q for q in exam.questions if q.id not in incoming_q_ids]

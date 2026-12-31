@@ -1843,3 +1843,23 @@ Tests: `testing/test_phase43_exam_edit_with_answers.py`, 4 tests - removing an
 answered question is refused, changing the answer key is refused, editing text and
 marks is allowed, removing a question with no answers is allowed. Suites re-run
 green: assessments (8), advanced assessments (20).
+
+## Cycle 42 (continued) - editing a live exam while someone is sitting it
+
+- **C42-2 (S2, fixed) a question added mid-attempt reached the candidates already
+  sitting.** Measured: a candidate opened a three-question assessment, answered
+  one, and the teacher then saved the exam with a fourth question. The next page
+  load showed four questions, the timer state reported `total_questions: 4`, and
+  the submission was graded out of 4 marks - 1.0 became 25% instead of 33%, because
+  the candidate was graded out of a paper that grew after they started. Adding a
+  question is now refused while any attempt exists (in progress or submitted), with
+  a 409 that names the count. Verified after: same edit is refused, the candidate
+  still sees three questions, and the result is 1.0 out of 3.0 (33.33%).
+- **Duration edits do not move an attempt that is already running.** Shortening the
+  exam from 60 to 10 minutes left the in-flight attempt with its original deadline
+  (`remaining_seconds` unchanged at 3598). That is the safe behaviour - nobody's
+  clock is cut mid-exam by an edit - but it does mean the assessment's stated
+  duration and a live attempt's deadline can disagree. Documented, not changed.
+- Together with C42-1, the rule is now: once a candidate has started, the paper is
+  frozen (no questions or options added or removed, no answer-key change); text,
+  marks, title, dates and duration can still be edited.

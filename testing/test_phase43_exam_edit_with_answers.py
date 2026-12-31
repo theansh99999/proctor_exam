@@ -125,6 +125,27 @@ class TestExamEditWithAnswers(unittest.TestCase):
         self.db.expire_all()
         self.assertEqual(self.db.query(models.Question).filter_by(id=self.questions[0][0].id).first().marks, 2)
 
+    def _new_question_payload(self):
+        return {"text": "A question added later", "marks": 1, "negative_marks": 0, "time_limit_seconds": None,
+                "options": [{"text": "Right", "is_correct": True}, {"text": "Wrong", "is_correct": False}]}
+
+    def test_adding_a_question_while_an_attempt_is_live_is_refused(self):
+        # The attempt above is submitted; a candidate sitting it would otherwise be
+        # graded out of a paper that grew after they started.
+        response = self._edit([self._question_payload(0), self._question_payload(1), self._new_question_payload()])
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertIn("cannot be added", response.json()["detail"])
+        self.db.expire_all()
+        self.assertEqual(self.db.query(models.Question).filter_by(exam_id=self.exam.id).count(), 2)
+
+    def test_adding_a_question_before_any_attempt_is_allowed(self):
+        self.db.query(models.ExamSession).filter_by(exam_id=self.exam.id).delete()
+        self.db.commit()
+        response = self._edit([self._question_payload(0), self._question_payload(1), self._new_question_payload()])
+        self.assertEqual(response.status_code, 200, response.text)
+        self.db.expire_all()
+        self.assertEqual(self.db.query(models.Question).filter_by(exam_id=self.exam.id).count(), 3)
+
     def test_removing_a_question_with_no_answers_is_allowed(self):
         response = self._edit([self._question_payload(0)])
         self.assertEqual(response.status_code, 200, response.text)
