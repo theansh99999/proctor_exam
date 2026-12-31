@@ -1,0 +1,199 @@
+"""
+modules/notifications/fanout.py
+-------------------------------
+Result-release notifications, as a job.
+
+Releasing results used to send every candidate a notification inside the
+request: 1,000 candidates took 2.5 s and 10,000 ran past 75 s, because the
+per-candidate work grows with the notification tables. The teacher waited on a
+button that looked broken.
+
+Now the request flips the release flag, counts the candidates, and writes a
+`notification_fanout_jobs` row. The background worker walks the cohort in
+chunks, records its cursor after each chunk, and commits, so:
+
+- the release is instant for the teacher,
+- a killed worker resumes where it stopped instead of starting over,
+- a re-run cannot duplicate a notification: every one carries the
+  `result_released:<exam>:<student>` idempotency key that the notification
+  service already checks.
+
+A small cohort (SMALL_COHORT_LIMIT or fewer) still goes out synchronously, so a
+class release behaves exactly as it did.
+"""
+import logging
+from typing import Any, Dict, Optional
+
+import models
+from time_utils import utc_now
+
+logger = logging.getLogger("examproctor.notifications.fanout")
+
+# Above this many candidates the fan-out becomes a job.
+SMALL_COHORT_LIMIT = 100
+
+# Candidates per chunk. Each chunk commits, so the cursor is never far behind
+# the work that has been done.
+CHUNK_SIZE = 100
+
+STALE_RUNNING_MINUTES = 15
+
+
+def enqueue_result_release(db, exam, teacher, total_candidates: int) -> Optional["models.NotificationFanoutJob"]:
+    """Queue a fan-out job for an exam whose results were just released."""
+    job = models.NotificationFanoutJob(
+        exam_id=exam.id,
+        teacher_id=getattr(teacher, "id", None),
+        organization_id=getattr(exam, "organization_id", None),
+        status="queued",
+        total_candidates=total_candidates,
+        processed_candidates=0,
+        notified=0,
+        skipped=0,
+        cursor_student_id=0,
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+def send_small_cohort(db, exam, candidate_ids) -> Dict[str, int]:
+    """Send the notifications inline for a cohort small enough to wait for."""
+    from modules.notifications.service import NotificationService
+
+    notified = 0
+    skipped = 0
+    for student_id in candidate_ids:
+        result = NotificationService.trigger_evaluation_event(
+            db=db, event_type="result_released", exam_id=exam.id, student_id=student_id
+        )
+        if isinstance(result, dict) and result.get("status") == "skipped":
+            skipped += 1
+        else:
+            notified += 1
+    return {"notified": notified, "skipped": skipped}
+
+
+def claim_next_job(db) -> Optional["models.NotificationFanoutJob"]:
+    """Take the oldest queued fan-out, atomically."""
+    candidate = (
+        db.query(models.NotificationFanoutJob)
+        .filter(models.NotificationFanoutJob.status == "queued")
+        .order_by(models.NotificationFanoutJob.id)
+        .first()
+    )
+    if candidate is None:
+        return None
+    claimed = (
+        db.query(models.NotificationFanoutJob)
+        .filter(models.NotificationFanoutJob.id == candidate.id,
+                models.NotificationFanoutJob.status == "queued")
+        .update({"status": "running", "updated_at": utc_now()}, synchronize_session=False)
+    )
+    db.commit()
+    if not claimed:
+        return None
+    db.refresh(candidate)
+    return candidate
+
+
+def requeue_stale_jobs(db, minutes: int = STALE_RUNNING_MINUTES) -> int:
+    """A fan-out left running by a killed worker goes back in the queue.
+
+    Safe to repeat: the cursor keeps what was already done and every
+    notification carries an idempotency key.
+    """
+    from datetime import timedelta
+
+    cutoff = utc_now() - timedelta(minutes=minutes)
+    stale = (
+        db.query(models.NotificationFanoutJob)
+        .filter(
+            models.NotificationFanoutJob.status == "running",
+            models.NotificationFanoutJob.updated_at.isnot(None),
+            models.NotificationFanoutJob.updated_at < cutoff,
+        )
+        .all()
+    )
+    for job in stale:
+        job.status = "queued"
+        job.error_message = "The fan-out was interrupted and has been queued again."
+    if stale:
+        db.commit()
+    return len(stale)
+
+
+def run_job(db, job, max_chunks: Optional[int] = None) -> "models.NotificationFanoutJob":
+    """Send the notifications for one released exam, in chunks.
+
+    Returns with the job finished when the cohort is exhausted, or still
+    "running" when `max_chunks` stopped it early (the worker calls again).
+    """
+    from modules.notifications.service import NotificationService
+
+    exam = db.query(models.Exam).filter_by(id=job.exam_id).first()
+    if exam is None:
+        job.status = "failed"
+        job.error_message = "The assessment for this fan-out no longer exists."
+        job.finished_at = utc_now()
+        db.commit()
+        return job
+
+    job.status = "running"
+    db.commit()
+
+    chunks = 0
+    while True:
+        batch = (
+            db.query(models.ExamResult.student_id)
+            .filter(
+                models.ExamResult.exam_id == job.exam_id,
+                models.ExamResult.student_id > (job.cursor_student_id or 0),
+            )
+            .order_by(models.ExamResult.student_id)
+            .limit(CHUNK_SIZE)
+            .all()
+        )
+        if not batch:
+            break
+        for (student_id,) in batch:
+            try:
+                result = NotificationService.trigger_evaluation_event(
+                    db=db, event_type="result_released", exam_id=job.exam_id, student_id=student_id
+                )
+                if isinstance(result, dict) and result.get("status") == "skipped":
+                    job.skipped = (job.skipped or 0) + 1
+                else:
+                    job.notified = (job.notified or 0) + 1
+            except Exception as exc:  # one candidate must not stop the cohort
+                logger.warning("[FANOUT] notification for student %s failed: %s", student_id, exc)
+                job.skipped = (job.skipped or 0) + 1
+            job.cursor_student_id = student_id
+            job.processed_candidates = (job.processed_candidates or 0) + 1
+        job.updated_at = utc_now()
+        db.commit()
+        chunks += 1
+        if max_chunks is not None and chunks >= max_chunks:
+            return job
+
+    job.status = "done"
+    job.finished_at = utc_now()
+    db.commit()
+    return job
+
+
+def status_payload(job) -> Dict[str, Any]:
+    total = job.total_candidates or 0
+    processed = job.processed_candidates or 0
+    return {
+        "job_id": job.id,
+        "exam_id": job.exam_id,
+        "status": job.status,
+        "total_candidates": total,
+        "processed_candidates": processed,
+        "notified": job.notified or 0,
+        "skipped": job.skipped or 0,
+        "percent": int(round((processed / total) * 100)) if total else 0,
+        "error_message": job.error_message,
+    }

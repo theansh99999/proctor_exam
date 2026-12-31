@@ -147,6 +147,27 @@ class BackgroundWorker:
         logger.info("[WORKER] Bulk import job %s finished with status %s", job.id, job.status)
         return 1
 
+    def process_notification_fanouts(self, db) -> int:
+        """Send result-release notifications for released assessments.
+
+        One job per cycle, in chunks: the request that released the results has
+        already answered, so this only has to make steady progress.
+        """
+        from modules.notifications.fanout import claim_next_job, requeue_stale_jobs, run_job
+
+        requeued = requeue_stale_jobs(db)
+        if requeued:
+            logger.warning("[WORKER] Re-queued %s interrupted notification fan-out(s)", requeued)
+
+        job = claim_next_job(db)
+        if job is None:
+            return 0
+        logger.info("[WORKER] Sending result notifications for exam %s", job.exam_id)
+        run_job(db, job, max_chunks=10)
+        logger.info("[WORKER] Fan-out %s: %s/%s candidates, status %s",
+                    job.id, job.processed_candidates, job.total_candidates, job.status)
+        return 1
+
     def run_cycle(self) -> Dict[str, Any]:
         """Execute one complete cycle of background jobs with isolated DB session."""
         db = SessionLocal()
@@ -156,6 +177,7 @@ class BackgroundWorker:
             stats["sync_retries"] = self.process_failed_sync_retries(db)
             stats["expired_finalizations"] = self.process_expired_session_finalization(db)
             stats["bulk_imports"] = self.process_bulk_import_jobs(db)
+            stats["notification_fanouts"] = self.process_notification_fanouts(db)
             db.commit()
         except Exception as e:
             db.rollback()

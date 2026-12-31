@@ -3061,6 +3061,34 @@ def toggle_release_results_teacher(
     return RedirectResponse(url=f"/teacher/exam/{exam_id}/monitor", status_code=302)
 
 
+@router.get("/api/exam/{exam_id}/release_status")
+
+def release_status(
+    exam_id: int,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_teacher)
+):
+    """Progress of the result-release notifications for one assessment.
+
+    The release itself is instant; the notifications go out from the worker, so
+    the monitor page asks here whether the cohort has been told.
+    """
+    _require_owned_exam(db, exam_id, current_user, status_code=403, detail="Not authorized", allow_creator=True)
+
+    job = (
+        db.query(models.NotificationFanoutJob)
+        .filter(models.NotificationFanoutJob.exam_id == exam_id)
+        .order_by(models.NotificationFanoutJob.id.desc())
+        .first()
+    )
+    if job is None:
+        return {"status": "none"}
+
+    from modules.notifications.fanout import status_payload
+
+    return status_payload(job)
+
+
 
 
 

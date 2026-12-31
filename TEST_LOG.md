@@ -2281,3 +2281,39 @@ every candidate, inside the request.
   teacher can see it finish. A cheaper intermediate is to keep it in the request
   but send the notifications through a single batched insert.
 - Not changed in code. Everything else in this cycle is green.
+
+## Cycle 58 - result release is instant; the notifications are a job
+
+Closing C57-1.
+
+| results | release request before | release request now | notifications |
+| --- | --- | --- | --- |
+| 300 | 0.8 s | **0.12 s** (inline, no job) | 300 in 2.1 s |
+| 1,000 | 2.5 s | **0.03 s** + job | 1,000 in ~25 s of worker time |
+| 10,000 | **> 75 s** | **0.23 s** + job | 1,000 sent in the first 45 s, continues in the background |
+
+- **C58-1 (S2, fixed) the release request no longer sends the notifications.**
+  Above 100 candidates it flips the release flag (one UPDATE, not a row loop),
+  queues a `notification_fanout_jobs` row and answers. The worker sends the
+  notifications in chunks of 100, records `cursor_student_id` after each chunk
+  and commits, so a killed worker resumes instead of starting the cohort again.
+  A cohort of 100 or fewer still goes out inline, exactly as before.
+- **C58-2 (S3, fixed) the teacher can see it.** The monitor page asks
+  `/teacher/api/exam/{id}/release_status` and shows a banner: "Sending result
+  notifications... 400 / 10,000" with a progress bar, then "Result notifications
+  sent - 10,000 candidates told, 0 skipped". No job means no banner.
+- Duplicates are impossible on a retry: every notification carries the
+  `result_released:<exam>:<student>` idempotency key the notification service
+  already checks, and a test re-runs a finished job from the cursor to prove the
+  count does not move.
+- **Still open:** throughput. Each notification costs about 45 ms in the worker
+  (10,000 candidates is roughly seven minutes of background work). It no longer
+  blocks anyone, but batching the render and the inserts would bring it down.
+  Next thing I would do on this path.
+
+Tests: `testing/test_phase52_result_release_fanout.py`, 9 tests - a class stays
+inline with no job, a cohort answers instantly with a job and sends nothing
+itself, the worker finishes it, progress is reported mid-run, a killed worker
+resumes from its cursor without re-sending, a re-run duplicates nothing, another
+teacher cannot read the status, and the migration is additive and idempotent.
+Full suite 68/68 green except the staging module that needs its own Postgres.

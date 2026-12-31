@@ -1508,3 +1508,45 @@ class BulkImportJob(Base):
     group = relationship("Group")
 
     teacher = relationship("User")
+
+
+
+class NotificationFanoutJob(Base):
+
+    """Result-release notifications for one assessment, sent by the worker."""
+
+    __tablename__ = "notification_fanout_jobs"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    exam_id = Column(Integer, ForeignKey("exams.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    teacher_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True)
+
+    status = Column(String(20), default="queued", index=True)  # queued, running, done, failed
+
+    total_candidates = Column(Integer, default=0)
+
+    processed_candidates = Column(Integer, default=0)
+
+    notified = Column(Integer, default=0)
+
+    skipped = Column(Integer, default=0)
+
+    # Resume point: the last student id handled, so a restart continues instead
+    # of starting the cohort again.
+    cursor_student_id = Column(Integer, default=0)
+
+    error_message = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=func.now())
+
+    updated_at = Column(DateTime(timezone=True), default=func.now(), onupdate=func.now())
+
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+
+    exam = relationship("Exam")
+
+    teacher = relationship("User")

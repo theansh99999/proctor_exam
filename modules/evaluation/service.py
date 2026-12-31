@@ -1227,19 +1227,19 @@ class EvaluationService:
 
 
 
-        results = db.query(models.ExamResult).filter_by(exam_id=exam.id).all()
-
-        for r in results:
-
-            r.is_released = is_released
-
-            r.released_at = now if is_released else None
-
-
+        # One UPDATE, not one per row: the flag itself was never the slow part,
+        # and at 10,000 candidates it should not be either.
+        db.query(models.ExamResult).filter(models.ExamResult.exam_id == exam.id).update(
+            {"is_released": is_released, "released_at": now if is_released else None},
+            synchronize_session=False,
+        )
 
         db.commit()
 
-
+        candidate_ids = [
+            row[0]
+            for row in db.query(models.ExamResult.student_id).filter_by(exam_id=exam.id).all()
+        ]
 
         try:
 
@@ -1259,7 +1259,7 @@ class EvaluationService:
 
                 org_id=exam.organization_id,
 
-                metadata={"results_count": len(results), "is_released": is_released}
+                metadata={"results_count": len(candidate_ids), "is_released": is_released}
 
             )
 
@@ -1269,32 +1269,28 @@ class EvaluationService:
 
 
 
-        # Phase 9: Automated result release notifications
+        # Automated result release notifications. A class goes out here; a cohort
+        # becomes a job, because one notification per candidate inside the
+        # request ran past 75 s at 10,000 (cycle 57 in TEST_LOG.md).
+        fanout_job = None
 
         if is_released:
 
             try:
 
-                from modules.notifications.service import NotificationService
+                from modules.notifications import fanout
 
-                for r in results:
+                if len(candidate_ids) <= fanout.SMALL_COHORT_LIMIT:
 
-                    NotificationService.trigger_evaluation_event(
+                    fanout.send_small_cohort(db, exam, candidate_ids)
 
-                        db=db,
+                else:
 
-                        event_type="result_released",
-
-                        exam_id=exam.id,
-
-                        student_id=r.student_id
-
-                    )
+                    fanout_job = fanout.enqueue_result_release(db, exam, examiner, len(candidate_ids))
 
             except Exception as notif_err:
 
                 print(f"[NOTIF_WARN] Could not dispatch result_released notification: {notif_err}")
-
 
 
         return {
@@ -1303,7 +1299,9 @@ class EvaluationService:
 
             "results_released": exam.results_released,
 
-            "results_updated": len(results)
+            "results_updated": len(candidate_ids),
+
+            "fanout_job_id": fanout_job.id if fanout_job is not None else None
 
         }
 

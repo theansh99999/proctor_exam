@@ -12,6 +12,19 @@
     </div>
 </div>
 
+<!-- Result-release notifications: the release is instant, the notifications
+     go out from the worker, so the page reports their progress here. -->
+<div id="releaseFanout" class="alert alert-info d-none align-items-center justify-content-between gap-3">
+    <div class="flex-grow-1">
+        <strong id="releaseFanoutTitle">Result notifications</strong>
+        <div class="small" id="releaseFanoutDetail"></div>
+        <div class="progress mt-2" style="height: 6px;">
+            <div id="releaseFanoutBar" class="progress-bar" role="progressbar" style="width: 0%"></div>
+        </div>
+    </div>
+    <span class="badge bg-info text-dark" id="releaseFanoutCount">0 / 0</span>
+</div>
+
 <!-- Top Stats Row -->
 <div class="row mb-5">
     <div class="col-md-3">
@@ -140,6 +153,55 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+    // Follow the result-release fan-out until it finishes. Nothing is shown
+    // when no release has happened for this assessment.
+    async function pollReleaseFanout() {
+        try {
+            const res = await fetch('/teacher/api/exam/{{ exam.id }}/release_status', {
+                headers: { 'Accept': 'application/json' }
+            });
+            if (!res.ok) return true;
+            const body = await res.json();
+            const box = document.getElementById('releaseFanout');
+            if (!box || !body || body.status === 'none') return true;
+            box.classList.remove('d-none');
+            box.classList.add('d-flex');
+            document.getElementById('releaseFanoutCount').innerText =
+                (body.processed_candidates || 0) + ' / ' + (body.total_candidates || 0);
+            document.getElementById('releaseFanoutBar').style.width = (body.percent || 0) + '%';
+            if (body.status === 'done') {
+                box.classList.remove('alert-info');
+                box.classList.add('alert-success');
+                document.getElementById('releaseFanoutTitle').innerText = 'Result notifications sent';
+                document.getElementById('releaseFanoutDetail').innerText =
+                    body.notified + ' candidates told, ' + body.skipped + ' skipped.';
+                return true;
+            }
+            if (body.status === 'failed') {
+                box.classList.remove('alert-info');
+                box.classList.add('alert-danger');
+                document.getElementById('releaseFanoutTitle').innerText = 'Result notifications stopped';
+                document.getElementById('releaseFanoutDetail').innerText = body.error_message || '';
+                return true;
+            }
+            document.getElementById('releaseFanoutTitle').innerText = 'Sending result notifications...';
+            document.getElementById('releaseFanoutDetail').innerText =
+                'The results are released; candidates are being told in the background.';
+            return false;
+        } catch (e) {
+            return true;
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        for (let i = 0; i < 400; i++) {
+            const finished = await pollReleaseFanout();
+            if (finished) break;
+            await new Promise(r => setTimeout(r, 2000));
+        }
+    });
+</script>
 <script>
     const examId = {{ exam.id }};
     // Use wss:// on HTTPS pages (ws:// is blocked as mixed content)
