@@ -1,8 +1,9 @@
-# Morning summary (last updated at the end of cycle 19)
+# Morning summary (last updated at the end of cycle 23)
 
-Nineteen cycles of test-and-fix on `proctoring-service-split`. 19 commits since
-this log was created, 354 tests discovered, every module green, nothing pushed to
-`main`, nothing deployed, nothing deleted.
+Twenty-three cycles of test-and-fix on `proctoring-service-split`. Every module in
+the suite is green at this commit (354 tests discovered, plus the 18 PostgreSQL
+staging tests), verified module by module and with a five-role HTTP smoke. Nothing
+pushed to `main`, nothing deployed, nothing deleted.
 
 ## What was tested
 
@@ -38,6 +39,14 @@ behaviour.
   undocumented environment variables, no first-admin step), and test assertions
   pinned to old wording.
 
+Additional findings after cycle 19, all fixed unless marked: the teacher
+dashboard listed every student on the platform (fixed), a student created from
+the dashboard belonged to no organization (fixed), teacher actions wrote no audit
+rows (fixed for every teacher mutation), the admin CSV import 500'd on a large
+file (fixed) and disagreed with the teacher import about a missing name (fixed),
+23 more tests never ran in CI (fixed), and the demo dataset now exists as one
+command with a verified walkthrough.
+
 ## Still open, and why
 
 1. **The teacher dashboard ships every student card (530 KB for 200 students).**
@@ -71,6 +80,11 @@ behaviour.
    the proxy address.
 6. Duplicate group names are currently allowed - probably fine, worth a yes.
 7. The dashboard payload: paginate server-side or keep the current one-page list.
+8. Whether an HR user should be able to import a cohort (today: 403, an org admin
+   does it). Documented in the user guide, permission unchanged.
+9. The ownership-check consolidation and splitting the two 300-500 line handlers -
+   queued with the plan and the numbers, deliberately not attempted at the end of
+   a run.
 
 ---
 
@@ -411,6 +425,29 @@ repeated in this run.
 
 Still unverified: real phone rendering and touch targets, and the camera/phone
 detection paths that need hardware.
+
+---
+
+## Cycle 23 - full-suite pass and five-role smoke at this HEAD
+
+Every module in `testing/` was run at this commit, module by module (the command
+limit in this environment does not allow one `discover` run of the whole suite in
+a single step). All green: auth, exams, groups, dashboards, submissions,
+critical fixes, phases 1-12 including the end-to-end acceptance test, 13-29,
+notifications, per-question timer, role navigation, independent verification,
+and the 18 PostgreSQL staging tests against a local PostgreSQL 14/16.
+
+Five-role HTTP smoke on a real server with a super admin, an org admin, a
+teacher, a student and an HR user: every page returned 200 except an HR user
+requesting another teacher's exam submissions, which correctly redirects - that
+is the per-teacher ownership rule working, not a defect.
+
+**The ownership-check consolidation is queued, not done.** Collapsing the 23
+hand-written `teacher_id`/`organization_id` comparisons in `teacher_r.py` into
+one helper with tests proving identical behaviour is the right refactor, and it
+needs more room than the end of a run leaves: each call site has to be checked
+for whether it should answer 403, 404 or a redirect, which is exactly the detail
+that differs between them today. The plan for the next run is written in C22-1.
 
 ---
 
