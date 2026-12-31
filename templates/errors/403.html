@@ -5,7 +5,7 @@
     <div class="col-md-7">
         <div class="card glass-card border-0 shadow-sm text-center p-5">
             <div class="fs-1 mb-2">🔒</div>
-            <h2 class="fw-bold mb-2">You do not have access to this</h2>
+            <h2 class="fw-bold mb-2">You do not have access to this page</h2>
             <p class="text-muted mb-4">{{ detail or "This page belongs to a different role, group or organization." }}</p>
             <div class="d-flex justify-content-center gap-2">
                 <a href="{{ get_dashboard_url(user) if user else '/login' }}" class="btn btn-primary fw-bold rounded-pill">Go to my dashboard</a>

@@ -3137,6 +3137,25 @@
 
     // System Check Function
 
+    // A candidate should read what to do, not the browser's exception name.
+    function deviceErrorMessage(kind, err) {
+        const name = (err && err.name) || '';
+        const noun = kind === 'camera' ? 'camera' : 'microphone';
+        if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+            return `No ${noun} found. Connect one and press Retry Check.`;
+        }
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+            return `${noun[0].toUpperCase()}${noun.slice(1)} access is blocked. Allow it in your browser's site settings (the padlock or camera icon in the address bar), then press Retry Check.`;
+        }
+        if (name === 'NotReadableError' || name === 'TrackStartError') {
+            return `Your ${noun} is being used by another app. Close it and press Retry Check.`;
+        }
+        if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
+            return `Your ${noun} does not support the required settings. Try a different device.`;
+        }
+        return `We could not start your ${noun}. Check that it is connected and allowed, then press Retry Check.`;
+    }
+
     async function runSystemCheck() {
 
         systemCheckPassed = { camera: false, microphone: false };
@@ -3213,7 +3232,7 @@
 
             cameraIcon.innerText = '❌';
 
-            cameraDetails.innerText = `Camera not available: ${err.name}`;
+            cameraDetails.innerText = deviceErrorMessage('camera', err);
 
             cameraCheck.classList.remove('checking', 'success');
 
@@ -3261,7 +3280,7 @@
 
             micIcon.innerText = '❌';
 
-            micDetails.innerText = `Microphone not available: ${err.name}`;
+            micDetails.innerText = deviceErrorMessage('microphone', err);
 
             micCheck.classList.remove('checking', 'success');
 

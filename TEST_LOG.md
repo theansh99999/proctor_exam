@@ -1730,3 +1730,37 @@ Driven in a real browser as a teacher, not just loaded.
    single-host brute force but not a distributed one, and there is no per-account
    lockout or backoff. Worth a decision if the platform faces real internet
    traffic.
+
+## Cycle 40 (continued) - real mobile rendering
+
+Chrome device emulation (`Emulation.setDeviceMetricsOverride`, mobile + touch), not
+a resized window: 390x844 (iPhone) and 768x1024 (tablet), every page as every role,
+measuring horizontal overflow, elements past the viewport, touch targets under
+44px and text under 11px.
+
+- **C40-3 (S3, fixed) the assessments page scrolled sideways on a phone.** Its
+  header button row was a single non-wrapping flex line 558px wide, pushing the
+  page 193px past a 390px viewport. The row wraps now; measured overflow 0px.
+- **Touch targets (S3, fixed below 992px).** Buttons and links sat at 38-40px tall
+  and form controls at 38px; checkboxes and radios were 16x16. Below the tablet
+  breakpoint buttons, inputs and selects now have a 44px minimum height, the
+  checkbox/radio boxes are 20px inside a 44px label row, standalone "Back to
+  Dashboard" links get a 40px row instead of a 20px strip, and pagination links
+  are 44x44. Measured after: the only things under 44px on any page at 390px are
+  the brand link and the navbar toggle (40px) and one 43x44 icon button - all
+  comfortably above the 24px WCAG 2.2 AA minimum, and no page overflows.
+- **Every page, both sizes, all roles: no horizontal overflow**, and no text under
+  11px. Verified visually too: screenshots of the assessments page and the exam
+  page at 390x844 show wrapped button rows, stacked cards and readable text.
+- **C40-4 (S3, fixed) error copy that told the user nothing.** The 403 page said
+  "You do not have access to this" (the sentence has no object); it now says "You
+  do not have access to this page". The 500 page claimed "Nothing you entered has
+  been lost", which is a promise the server cannot make; it now says the page could
+  not be loaded, to try again, and to check that work was saved before starting
+  over.
+- **C40-5 (S3, fixed) the exam page showed browser exception names to candidates.**
+  With no camera the system check said "Camera not available: NotFoundError". It
+  now maps the common cases to what the candidate should do: "No camera found.
+  Connect one and press Retry Check.", "Camera access is blocked. Allow it in your
+  browser's site settings...", "Your camera is being used by another app. Close it
+  and press Retry Check.", and a plain fallback. Verified in the rendered page.

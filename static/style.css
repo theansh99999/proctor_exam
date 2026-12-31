@@ -296,3 +296,70 @@ body {
   background-color: #3a1418 !important;
   color: #ea868f !important;
 }
+
+/* ── Touch targets on a phone ────────────────────────────────────────────────
+   Measured with device emulation at 390x844: buttons and links sat at 38-40px
+   tall, and the checkbox/radio inputs at 16x16, which is uncomfortable with a
+   thumb. WCAG 2.5.5 asks for 44x44. These rules apply below the tablet
+   breakpoint only, so the desktop layout is untouched. */
+@media (max-width: 991.98px) {
+  .btn,
+  .btn-sm,
+  button.btn,
+  a.btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .form-control,
+  .form-select,
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="number"],
+  select {
+    min-height: 44px;
+  }
+
+  /* The box itself stays small so rows do not jump, but the tappable area is
+     the whole label line. */
+  .form-check-input {
+    width: 20px;
+    height: 20px;
+  }
+
+  .form-check {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding-left: 2.2em;
+  }
+
+  .form-check-input {
+    margin-left: -2.2em;
+  }
+
+  /* Standalone navigation links ("Back to Dashboard") were 20px tall strips.
+     Give them a thumb-sized row without turning them into buttons. */
+  a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):not(.navbar-brand) {
+    display: inline-block;
+    padding-block: 8px;
+  }
+
+  /* Pagination: 27x31 targets were the smallest thing on the page. */
+  .page-link {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* A table on a phone scrolls inside its own box instead of pushing the page. */
+  .table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
