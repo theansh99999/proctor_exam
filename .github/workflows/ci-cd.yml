@@ -128,6 +128,67 @@ jobs:
         run: |
           python -m unittest discover -s testing -p "test_*.py" -v
 
+  # ── 3b. Accessibility Gate (axe-core) ───────────────────────────────────────
+  accessibility:
+    name: Accessibility Gate (axe-core)
+    runs-on: ubuntu-latest
+    needs: [lint-and-validate]
+    env:
+      ENVIRONMENT: development
+      SECRET_KEY: ci-cd-testing-cryptographically-secure-key-min-32-chars
+      MOCK_EMAIL: "true"
+      RATE_LIMIT_ENABLED: "false"
+      CACHE_ENABLED: "false"
+      DATABASE_URL: sqlite:///./ci_a11y.db
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Set up Node for the scanner
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # Pinned: the gate should not change behaviour because a new axe rule shipped.
+      - name: Install axe-core and puppeteer-core (pinned)
+        run: npm install --no-save axe-core@4.10.2 puppeteer-core@23.9.0
+
+      - name: Seed the demo dataset
+        run: python scripts/seed_demo.py
+
+      - name: Start the application
+        run: |
+          python -m uvicorn main:app --host 127.0.0.1 --port 8000 &
+          for i in $(seq 1 40); do
+            curl -sf http://127.0.0.1:8000/health && break
+            sleep 1
+          done
+
+      - name: Run the accessibility scan
+        run: node scripts/a11y_scan.js
+        env:
+          A11Y_BASE_URL: http://127.0.0.1:8000
+          A11Y_OUTPUT: a11y_results.json
+          CHROME_PATH: /usr/bin/google-chrome
+
+      - name: Upload the scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a11y-results
+          path: a11y_results.json
+
   # ── 4. Docker Build & Container Verification ────────────────────────────────
   docker-build-verify:
     name: Docker Build & Liveness Verification

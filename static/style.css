@@ -239,3 +239,24 @@ body {
 [data-bs-theme="light"] .bg-primary.bg-opacity-25.text-primary {
   color: #2e2699 !important;
 }
+
+
+/* Stat values: the templates hard-coded #10b981 / #4f46e5 inline, which fails AA
+   as text on the light theme and cannot be theme-aware from an inline style. */
+.stat-value-success { color: #0f7a5a; }
+.stat-value-primary { color: #4338ca; }
+.stat-value-danger { color: #b02a37; }
+
+[data-bs-theme="dark"] .stat-value-success { color: #4ade80; }
+[data-bs-theme="dark"] .stat-value-primary { color: #a5a1f5; }
+[data-bs-theme="dark"] .stat-value-danger { color: #ea868f; }
+
+/* Result badges on the candidate report: green text on a translucent green
+   surface measured below AA. */
+[data-bs-theme="light"] .bg-success.text-success {
+  color: #0b5c43 !important;
+}
+
+[data-bs-theme="dark"] .bg-success.text-success {
+  color: #8ff0c4 !important;
+}

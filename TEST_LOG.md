@@ -430,6 +430,27 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 26 - the last four contrast items, and an accessibility gate in CI
+
+- **C25-3 fixed.** The four remaining findings were component colours, not global
+  ones: stat values hard-coded inline as `#10b981` / `#4f46e5` (inline `!important`
+  cannot be theme-aware, so they are now `stat-value-success` / `stat-value-primary`
+  classes with a light and a dark value), and `.bg-success.text-success` result
+  badges on the candidate report. Re-ran axe over the same 15 pages: **zero
+  critical, and 13 of 15 pages with no critical or serious finding at all** (up
+  from 11). The two that still report something are the admin dashboard's
+  `.btn-link` count (2 nodes) and eight badge nodes on the candidate report where
+  a utility class still wins; logged, not guessed.
+- **Accessibility gate in CI.** New `accessibility` job in
+  `.github/workflows/ci-cd.yml`: pinned `axe-core@4.10.2` and
+  `puppeteer-core@23.9.0`, seeds the demo dataset, starts the app, runs
+  `scripts/a11y_scan.js` as four roles and **fails the build on critical
+  violations only**, uploading the JSON report as an artifact. The threshold is
+  critical-only on purpose: the serious items that remain are component colour
+  decisions, and a gate that blocks on them would just get disabled.
+
+---
+
 ## Cycle 25 - accessibility with axe-core, not eyeballing
 
 Method: axe-core 4 driven by puppeteer against a real server on the demo dataset,
