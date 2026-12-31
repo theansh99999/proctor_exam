@@ -236,9 +236,58 @@
         </div>
     </div>
 </div>
+
+<!-- Export to ServiceNow -->
+<div class="card glass-card border-0 shadow-sm mb-4 p-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h5 class="fw-bold mb-1">Export results</h5>
+            <p class="text-muted mb-0 small">
+                Push this assessment and its candidate scores to the connected ServiceNow instance.
+                Running it twice does not create duplicate records.
+            </p>
+            <div id="servicenow-status" class="small mt-2 text-muted"></div>
+        </div>
+        <button type="button" class="btn btn-outline-primary fw-bold rounded-pill" id="servicenow-sync-btn"
+                onclick="syncToServiceNow()">
+            ↗️ Export to ServiceNow
+        </button>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
+<script>
+    async function syncToServiceNow() {
+        const button = document.getElementById('servicenow-sync-btn');
+        const status = document.getElementById('servicenow-status');
+        button.disabled = true;
+        status.className = 'small mt-2 text-muted';
+        status.innerText = 'Exporting...';
+        try {
+            const res = await fetch('/api/v1/integrations/servicenow/sync', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({exam_id: {{ exam.id }}, sync_type: 'all'})
+            });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                status.className = 'small mt-2 text-danger';
+                status.innerText = body.detail || 'Export failed. Check the ServiceNow connection settings.';
+            } else {
+                const synced = body.records_synced !== undefined ? body.records_synced : 0;
+                const failed = body.records_failed !== undefined ? body.records_failed : 0;
+                status.className = failed ? 'small mt-2 text-warning' : 'small mt-2 text-success';
+                status.innerText = (body.message || 'Export complete.') + ` (${synced} synced, ${failed} failed)`;
+            }
+        } catch (e) {
+            status.className = 'small mt-2 text-danger';
+            status.innerText = 'Export failed. Check the ServiceNow connection settings.';
+        } finally {
+            button.disabled = false;
+        }
+    }
+</script>
 {% if submissions|length > 0 %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
