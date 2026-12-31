@@ -66,7 +66,7 @@
 
                 <div class="text-muted small text-uppercase fw-bold">Duration</div>
 
-                <h4 class="fw-bold text-primary mb-0 mt-1">⏱️ {{ exam.duration_minutes }} min</h4>
+                <h4 class="fw-bold text-primary mb-0 mt-1">{{ icon('clock') }} {{ exam.duration_minutes }} min</h4>
 
             </div>
 
@@ -78,7 +78,7 @@
 
                 <div class="text-muted small text-uppercase fw-bold">Total Questions</div>
 
-                <h4 class="fw-bold text-dark mb-0 mt-1">📋 {{ total_questions }}</h4>
+                <h4 class="fw-bold text-dark mb-0 mt-1">{{ icon('clipboard') }} {{ total_questions }}</h4>
 
             </div>
 
@@ -90,7 +90,7 @@
 
                 <div class="text-muted small text-uppercase fw-bold">Total Marks</div>
 
-                <h4 class="fw-bold text-success mb-0 mt-1">🏆 {{ max_marks }} pts</h4>
+                <h4 class="fw-bold text-success mb-0 mt-1">{{ icon('trophy') }} {{ max_marks }} pts</h4>
 
             </div>
 
@@ -136,7 +136,7 @@
 
                 <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
 
-                    <span>📜</span> Assessment Instructions
+                    <span>{{ icon('file-text') }}</span> Assessment Instructions
 
                 </h5>
 
@@ -158,7 +158,7 @@
 
                     <li class="mb-1">
 
-                        <strong>✓ Correct Answer:</strong>
+                        <strong>{{ icon('check') }} Correct Answer:</strong>
 
                         Marks defined per question (default {{ exam.default_marks }} pt).
 
@@ -166,7 +166,7 @@
 
                     <li class="mb-1">
 
-                        <strong>✗ Negative Marking:</strong>
+                        <strong>{{ icon('x') }} Negative Marking:</strong>
 
                         {% if exam.enable_negative_marking and exam.default_negative_marks > 0 %}
 
@@ -182,7 +182,7 @@
 
                     <li>
 
-                        <strong>⏱️ Timer Enforcement:</strong>
+                        <strong>{{ icon('clock') }} Timer Enforcement:</strong>
 
                         {% if exam.timer_type == 'per_question' %}
 
@@ -224,7 +224,7 @@
 
                 <h5 class="fw-bold mb-3 d-flex align-items-center gap-2 text-danger">
 
-                    <span>🛡️</span> Proctoring Requirements
+                    <span>{{ icon('shield') }}</span> Proctoring Requirements
 
                 </h5>
 
@@ -240,7 +240,7 @@
 
                     <div class="d-flex align-items-center gap-2">
 
-                        <span class="text-success">✔</span>
+                        <span class="text-success">{{ icon('check') }}</span>
 
                         <span class="small">Working webcam and microphone</span>
 
@@ -248,7 +248,7 @@
 
                     <div class="d-flex align-items-center gap-2">
 
-                        <span class="text-success">✔</span>
+                        <span class="text-success">{{ icon('check') }}</span>
 
                         <span class="small">Well-lit room with face clearly visible</span>
 
@@ -260,7 +260,7 @@
 
                     <div class="d-flex align-items-center gap-2">
 
-                        <span class="text-success">✔</span>
+                        <span class="text-success">{{ icon('check') }}</span>
 
                         <span class="small">Microphone active for ambient audio monitoring</span>
 
@@ -272,7 +272,7 @@
 
                     <div class="d-flex align-items-center gap-2">
 
-                        <span class="text-warning">⚠</span>
+                        <span class="text-warning">{{ icon('alert') }}</span>
 
                         <span class="small">Fullscreen mode required throughout assessment</span>
 
@@ -284,7 +284,7 @@
 
                     <div class="d-flex align-items-center gap-2">
 
-                        <span class="text-danger">✖</span>
+                        <span class="text-danger">{{ icon('x') }}</span>
 
                         <span class="small">Do NOT switch tabs or minimize browser</span>
 
@@ -296,7 +296,7 @@
 
                     <div class="d-flex align-items-center gap-2">
 
-                        <span class="text-danger">✖</span>
+                        <span class="text-danger">{{ icon('x') }}</span>
 
                         <span class="small">Copy and paste restricted on questions</span>
 
@@ -306,7 +306,7 @@
 
                     <div class="d-flex align-items-center gap-2">
 
-                        <span class="text-danger">✖</span>
+                        <span class="text-danger">{{ icon('x') }}</span>
 
                         <span class="small">No second person or cell phones permitted</span>
 
@@ -314,7 +314,7 @@
 
                     <div class="d-flex align-items-center gap-2">
 
-                        <span class="text-danger">✖</span>
+                        <span class="text-danger">{{ icon('x') }}</span>
 
                         <span class="small">No multiple displays or screen sharing</span>
 
@@ -330,7 +330,7 @@
 
                     {% if policy and policy.auto_submit_threshold and policy.auto_submit_threshold > 0 %}
 
-                    <div class="mt-1 fw-bold text-danger">⚠️ Automated submission triggers at {{ policy.auto_submit_threshold }} violations.</div>
+                    <div class="mt-1 fw-bold text-danger">{{ icon('alert') }} Automated submission triggers at {{ policy.auto_submit_threshold }} violations.</div>
 
                     {% endif %}
 
@@ -368,11 +368,11 @@
 
                     {% if active_session %}
 
-                        🚀 Resume Assessment Attempt #{{ active_session.attempt_number }} &rarr;
+                        {{ icon('rocket') }} Resume Assessment Attempt #{{ active_session.attempt_number }} &rarr;
 
                     {% else %}
 
-                        🚀 Begin Assessment &rarr;
+                        {{ icon('rocket') }} Begin Assessment &rarr;
 
                     {% endif %}
 

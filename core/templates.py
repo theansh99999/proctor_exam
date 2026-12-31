@@ -45,6 +45,9 @@ def csrf_token_for_request(request) -> str:
 
 
 templates = Jinja2Templates(directory="templates")
+# Inline SVG icons: the UI must not depend on the machine having an emoji font.
+from core.icons import icon as _icon
+templates.env.globals["icon"] = _icon
 templates.env.globals["get_dashboard_url"] = get_dashboard_url
 templates.env.globals["get_role_display_name"] = get_role_display_name
 # Timestamps arrive naive from SQLite and aware from PostgreSQL; compare them

@@ -542,7 +542,7 @@
 
     <div class="system-check-content">
 
-        <h2>🔧 System Check</h2>
+        <h2>{{ icon('tool') }} System Check</h2>
 
         <p>We need to verify your device has the required equipment for the exam.</p>
 
@@ -552,7 +552,7 @@
 
             <li class="check-item checking" id="camera-check">
 
-                <div class="check-icon" id="camera-icon">⏳</div>
+                <div class="check-icon" id="camera-icon">{{ icon('clock') }}</div>
 
                 <div class="check-text">
 
@@ -566,7 +566,7 @@
 
             <li class="check-item checking" id="mic-check">
 
-                <div class="check-icon" id="mic-icon">⏳</div>
+                <div class="check-icon" id="mic-icon">{{ icon('clock') }}</div>
 
                 <div class="check-text">
 
@@ -588,9 +588,9 @@
 
         <div class="system-check-buttons">
 
-            <button class="retry-btn" id="retry-check-btn" onclick="runSystemCheck();">🔄 Retry Check</button>
+            <button class="retry-btn" id="retry-check-btn" onclick="runSystemCheck();">{{ icon('refresh') }} Retry Check</button>
 
-            <button class="proceed-btn" id="proceed-btn" onclick="proceedToExam();" disabled>✓ Proceed</button>
+            <button class="proceed-btn" id="proceed-btn" onclick="proceedToExam();" disabled>{{ icon('check') }} Proceed</button>
 
         </div>
 
@@ -658,7 +658,7 @@
 
                                 <span class="badge bg-secondary bg-opacity-25 text-secondary border ms-2 fs-6 fw-normal rounded-pill">
 
-                                    ⏱️ {{ q.time_limit_seconds }}s
+                                    {{ icon('clock') }} {{ q.time_limit_seconds }}s
 
                                 </span>
 
@@ -674,7 +674,7 @@
 
                                 data-qindex="{{ loop.index }}" data-qid="{{ q.id }}" style="white-space: nowrap;">
 
-                                🏷️ Mark for Review
+                                {{ icon('tag') }} Mark for Review
 
                             </button>
 
@@ -806,7 +806,7 @@
 
                             <button type="button" class="btn btn-sm btn-outline-secondary clear-response-btn" data-qindex="{{ loop.index }}" data-qid="{{ q.id }}">
 
-                                ✕ Clear Response
+                                {{ icon('x') }} Clear Response
 
                             </button>
 
@@ -872,7 +872,7 @@
 
                             <span class="text-muted">Status:</span>
 
-                            <span id="autosave-indicator" class="text-success fw-bold">✓ Synced to Server</span>
+                            <span id="autosave-indicator" class="text-success fw-bold">{{ icon('check') }} Synced to Server</span>
 
                         </div>
 
@@ -920,7 +920,7 @@
 
                             <button type="button" class="btn btn-primary-custom btn-lg w-100 shadow border-2" onclick="openSubmitModal()">
 
-                                🚀 Submit Assessment
+                                {{ icon('rocket') }} Submit Assessment
 
                             </button>
 
@@ -1006,7 +1006,7 @@
 
                 <div class="alert alert-warning py-2 small mb-0">
 
-                    ⚠️ Ensure you have reviewed all flagged questions before submitting.
+                    {{ icon('alert') }} Ensure you have reviewed all flagged questions before submitting.
 
                 </div>
 
@@ -1042,7 +1042,7 @@
 
     <div class="warning-content">
 
-        <h3>⚠️ Violation Detected</h3>
+        <h3>{{ icon('alert') }} Violation Detected</h3>
 
         <p id="warning-message">You have exited fullscreen mode or switched tabs.</p>
 
@@ -1714,7 +1714,7 @@
 
                         window.talkingTimer = null;
 
-                    }, 5000); // Raised from 2.5s → 5s: must be sustained noise to log
+                    }, 5000); // Raised from 2.5s  5s: must be sustained noise to log
 
                 }
 
@@ -2071,13 +2071,13 @@
 
             autosaveEl.className = 'text-warning fw-bold';
 
-            autosaveEl.innerText = '⏳ Saving...';
+            autosaveEl.innerText = ' Saving...';
 
         } else {
 
             autosaveEl.className = 'text-success fw-bold';
 
-            autosaveEl.innerText = '✓ Synced to Server';
+            autosaveEl.innerText = ' Synced to Server';
 
         }
 
@@ -2119,13 +2119,13 @@
         if (!autosaveEl) return;
         if (kind === 'saving') {
             autosaveEl.className = 'text-warning fw-bold';
-            autosaveEl.innerText = '⏳ Saving...';
+            autosaveEl.innerText = ' Saving...';
         } else if (kind === 'pending') {
             autosaveEl.className = 'text-danger fw-bold';
-            autosaveEl.innerText = '⚠️ Not saved - will retry';
+            autosaveEl.innerText = ' Not saved - will retry';
         } else {
             autosaveEl.className = 'text-success fw-bold';
-            autosaveEl.innerText = '✓ Synced to Server';
+            autosaveEl.innerText = ' Synced to Server';
         }
     }
 
@@ -2515,7 +2515,7 @@
 
                 btn.classList.remove('btn-outline-warning');
 
-                btn.innerHTML = '🎯 In Review';
+                btn.innerHTML = ' In Review';
 
 
 
@@ -2535,7 +2535,7 @@
 
                 btn.classList.add('btn-outline-warning');
 
-                btn.innerHTML = '🏷️ Mark for Review';
+                btn.innerHTML = ' Mark for Review';
 
 
 
@@ -2801,7 +2801,7 @@
 
                                 bBtn.classList.remove('btn-outline-warning');
 
-                                bBtn.innerHTML = '🎯 In Review';
+                                bBtn.innerHTML = ' In Review';
 
                             }
 
@@ -3218,7 +3218,7 @@
 
 
 
-            cameraIcon.innerText = '✅';
+            cameraIcon.innerText = '';
 
             cameraDetails.innerText = 'Camera detected and working';
 
@@ -3230,7 +3230,7 @@
 
         } catch (err) {
 
-            cameraIcon.innerText = '❌';
+            cameraIcon.innerText = '';
 
             cameraDetails.innerText = deviceErrorMessage('camera', err);
 
@@ -3266,7 +3266,7 @@
 
 
 
-            micIcon.innerText = '✅';
+            micIcon.innerText = '';
 
             micDetails.innerText = 'Microphone detected and working';
 
@@ -3278,7 +3278,7 @@
 
         } catch (err) {
 
-            micIcon.innerText = '❌';
+            micIcon.innerText = '';
 
             micDetails.innerText = deviceErrorMessage('microphone', err);
 

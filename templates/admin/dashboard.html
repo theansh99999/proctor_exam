@@ -22,13 +22,13 @@
 
             <div class="d-flex flex-wrap gap-2">
 
-                <a href="/admin/organizations" class="btn btn-outline-primary fw-bold rounded-pill">🏢 Organizations</a>
+                <a href="/admin/organizations" class="btn btn-outline-primary fw-bold rounded-pill">{{ icon('building') }} Organizations</a>
 
-                <a href="/admin/users" class="btn btn-outline-success fw-bold rounded-pill">👥 Users</a>
+                <a href="/admin/users" class="btn btn-outline-success fw-bold rounded-pill">{{ icon('users') }} Users</a>
 
-                <a href="/admin/settings/platform" class="btn btn-outline-warning fw-bold rounded-pill">⚙️ Platform Config</a>
+                <a href="/admin/settings/platform" class="btn btn-outline-warning fw-bold rounded-pill">{{ icon('settings') }} Platform Config</a>
 
-                <a href="/admin/audit-logs" class="btn btn-outline-info fw-bold rounded-pill">📜 Audit Logs</a>
+                <a href="/admin/audit-logs" class="btn btn-outline-info fw-bold rounded-pill">{{ icon('file-text') }} Audit Logs</a>
 
             </div>
 
@@ -132,7 +132,7 @@
 
             <div class="d-flex justify-content-between align-items-center mb-3">
 
-                <h6 class="fw-bold mb-0">🔗 External Integrations Health</h6>
+                <h6 class="fw-bold mb-0">{{ icon('link') }} External Integrations Health</h6>
 
                 <span class="badge {% if stats.integration_health.status == 'healthy' %}bg-success{% else %}bg-warning{% endif %} text-white rounded-pill px-3 py-1">
 
@@ -180,7 +180,7 @@
 
             <div class="d-flex justify-content-between align-items-center mb-3">
 
-                <h6 class="fw-bold mb-0">📨 Notification Delivery Health</h6>
+                <h6 class="fw-bold mb-0">{{ icon('send') }} Notification Delivery Health</h6>
 
                 <span class="badge {% if stats.notification_health.status == 'healthy' %}bg-success{% else %}bg-warning{% endif %} text-white rounded-pill px-3 py-1">
 
@@ -236,7 +236,7 @@
 
             <div class="card-header bg-transparent border-0 pt-3 px-3 d-flex justify-content-between align-items-center">
 
-                <h6 class="fw-bold mb-0">🏢 Recent Organization Registrations</h6>
+                <h6 class="fw-bold mb-0">{{ icon('building') }} Recent Organization Registrations</h6>
 
                 <a href="/admin/organizations" class="btn btn-sm btn-link text-decoration-none">View All</a>
 
@@ -322,7 +322,7 @@
 
             <div class="card-header bg-transparent border-0 pt-3 px-3 d-flex justify-content-between align-items-center">
 
-                <h6 class="fw-bold mb-0">📜 Recent Administrative Actions</h6>
+                <h6 class="fw-bold mb-0">{{ icon('file-text') }} Recent Administrative Actions</h6>
 
                 <a href="/admin/audit-logs" class="btn btn-sm btn-link text-decoration-none">View Audit Logs</a>
 

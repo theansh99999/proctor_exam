@@ -22,11 +22,11 @@
                         <div class="list-group-item p-4 border-bottom bg-transparent hover-shadow-sm d-flex align-items-start">
                             {% if alert.bg_color == 'bg-danger' %}
                             <div class="bg-danger text-white rounded-circle d-flex justify-content-center align-items-center me-3 shadow-sm" style="width: 45px; height: 45px; flex-shrink: 0;">
-                                <span class="fs-5">⚠️</span>
+                                <span class="fs-5">{{ icon('alert') }}</span>
                             </div>
                             {% else %}
                             <div class="bg-primary text-white rounded-circle d-flex justify-content-center align-items-center me-3 shadow-sm" style="width: 45px; height: 45px; flex-shrink: 0;">
-                                <span class="fs-5">📅</span>
+                                <span class="fs-5">{{ icon('calendar') }}</span>
                             </div>
                             {% endif %}
                             
@@ -41,7 +41,7 @@
                         </div>
                         {% else %}
                         <div class="text-center p-5">
-                            <span class="fs-1 d-block mb-3 opacity-50">📭</span>
+                            <span class="fs-1 d-block mb-3 opacity-50">{{ icon('inbox') }}</span>
                             <h5 class="fw-bold text-muted">You're all caught up!</h5>
                             <p class="text-muted small mb-0">There are no active security alerts or upcoming exams to review.</p>
                         </div>

@@ -64,7 +64,7 @@
                             {% if user.role in ('teacher', 'examiner', 'hr', 'super_admin', 'org_admin') %}
                             <!-- TEACHER / ADMIN NOTIFICATIONS (Static from Jinja) -->
                             <a class="nav-link text-light position-relative d-flex align-items-center" href="#" id="notificationDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 1.3rem;">
-                                🔔
+                                {{ icon('bell') }}
                                 {% set notif_count = 0 %}
                                 {% if upcoming_count %}{% set notif_count = notif_count + upcoming_count %}{% endif %}
                                 {% if recent_alerts %}{% set notif_count = notif_count + recent_alerts|length %}{% endif %}
@@ -84,7 +84,7 @@
                                         <li>
                                             <a class="dropdown-item py-3 border-bottom text-wrap" href="#">
                                                 <div class="d-flex align-items-start">
-                                                    <span class="fs-4 me-3">📅</span>
+                                                    <span class="fs-4 me-3">{{ icon('calendar') }}</span>
                                                     <div>
                                                         <p class="mb-1 fw-bold fs-6" style="color: var(--text-color);">{{ exam.title }} Reminder</p>
                                                         <p class="mb-0 text-muted small">Scheduled for: {{ exam.start_time.strftime('%b %d, %I:%M %p') }}</p>
@@ -101,7 +101,7 @@
                                                 <div class="d-flex align-items-start border-start border-3 ps-3 border-{% if alert.bg_color == 'bg-danger' %}danger{% else %}primary{% endif %} position-relative py-1">
                                                     <div class="flex-grow-1">
                                                         <p class="mb-1 fw-bold text-body-emphasis" style="font-size: 0.90rem; line-height: 1.4;">
-                                                            {% if alert.bg_color == 'bg-danger' %}<span class="text-danger me-1">⚠️</span>{% else %}<span class="text-primary me-1">📅</span>{% endif %}
+                                                            {% if alert.bg_color == 'bg-danger' %}<span class="text-danger me-1">{{ icon('alert') }}</span>{% else %}<span class="text-primary me-1">{{ icon('calendar') }}</span>{% endif %}
                                                             {{ alert.message }}
                                                         </p>
                                                         <small class="text-muted fw-bold text-uppercase" style="font-size: 0.70rem; letter-spacing: 0.5px;">{{ alert.time }}</small>
@@ -113,7 +113,7 @@
                                     {% endif %}
                                 {% else %}
                                     <div class="p-5 text-center">
-                                        <span class="fs-1 opacity-50 mb-3 d-block">📭</span>
+                                        <span class="fs-1 opacity-50 mb-3 d-block">{{ icon('inbox') }}</span>
                                         <p class="text-muted small mb-0 fw-medium">All caught up! No active alerts.</p>
                                     </div>
                                 {% endif %}
@@ -128,7 +128,7 @@
                             {% elif user.role in ('student', 'candidate') %}
                             <!-- STUDENT NOTIFICATIONS (Dynamic via JS) -->
                             <a class="nav-link text-light position-relative d-flex align-items-center" href="#" id="studentNotificationDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 1.3rem;">
-                                🔔
+                                {{ icon('bell') }}
                                 <span id="studentNotifBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light d-none" style="font-size: 0.60rem; padding: 0.25em 0.5em;">
                                     0
                                 </span>
@@ -156,40 +156,40 @@
                                 <span>{{ user.name }} <small class="text-white-50">({{ get_role_display_name(user.role) }})</small></span>
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2" aria-labelledby="profileDropdown">
-                                <li><a class="dropdown-item py-2 fw-medium" href="/profile">👤 My Profile</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/settings">⚙️ Settings</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/notifications">🔔 Notification Hub</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/notifications/preferences">🎛️ Notification Settings</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/profile">{{ icon('user') }} My Profile</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/settings">{{ icon('settings') }} Settings</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/notifications">{{ icon('bell') }} Notification Hub</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/notifications/preferences">{{ icon('settings') }} Notification Settings</a></li>
                                 {% if user.role in ('teacher', 'examiner', 'hr', 'org_admin', 'super_admin') %}
-                                <li><a class="dropdown-item py-2 fw-medium" href="/teacher/announcements">📢 Communication Center</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/teacher/announcements">{{ icon('megaphone') }} Communication Center</a></li>
                                 {% endif %}
                                 {% if user.role == 'super_admin' %}
                                 <li><hr class="dropdown-divider"></li>
                                 <li><h6 class="dropdown-header text-uppercase small fw-bold">Platform Governance</h6></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/dashboard">🏛️ Super Admin Dashboard</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/organizations">🏢 Organizations</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/users">👥 User Administration</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/results">📊 Assessment Results</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/settings/platform">⚙️ Platform Settings</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/audit-logs">📜 Audit Trail</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/activity">📊 Activity Monitor</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/dashboard">{{ icon('building') }} Super Admin Dashboard</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/organizations">{{ icon('building') }} Organizations</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/users">{{ icon('users') }} User Administration</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/results">{{ icon('chart') }} Assessment Results</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/settings/platform">{{ icon('settings') }} Platform Settings</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/audit-logs">{{ icon('file-text') }} Audit Trail</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/activity">{{ icon('chart') }} Activity Monitor</a></li>
                                 {% elif user.role in ('org_admin', 'admin') %}
                                 <li><hr class="dropdown-divider"></li>
                                 <li><h6 class="dropdown-header text-uppercase small fw-bold">Organization Admin</h6></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/organizations">🏢 Organization Overview</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/users">👥 User Management</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/results">📊 Assessment Results</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/settings/org">⚙️ Organization Settings</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/audit-logs">📜 Audit Trail</a></li>
-                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/activity">📊 Activity Monitor</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/organizations">{{ icon('building') }} Organization Overview</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/users">{{ icon('users') }} User Management</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/results">{{ icon('chart') }} Assessment Results</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/settings/org">{{ icon('settings') }} Organization Settings</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/audit-logs">{{ icon('file-text') }} Audit Trail</a></li>
+                                <li><a class="dropdown-item py-2 fw-medium" href="/admin/activity">{{ icon('chart') }} Activity Monitor</a></li>
                                 {% endif %}
                                 <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item py-2 text-danger fw-bold" href="/logout">🚪 Logout</a></li>
+                                <li><a class="dropdown-item py-2 text-danger fw-bold" href="/logout">{{ icon('door') }} Logout</a></li>
                             </ul>
                         </li>
                     {% endif %}
                     <li class="nav-item ms-lg-3 mt-3 mt-lg-0">
-                        <button id="themeToggle" class="btn btn-sm btn-outline-light rounded-circle shadow-sm d-flex justify-content-center align-items-center" aria-label="Toggle Theme" style="width: 38px; height: 38px; font-size: 1.2rem;" title="Toggle Dark/Light Mode">🌓</button>
+                        <button id="themeToggle" class="btn btn-sm btn-outline-light rounded-circle shadow-sm d-flex justify-content-center align-items-center" aria-label="Toggle Theme" style="width: 38px; height: 38px; font-size: 1.2rem;" title="Toggle Dark/Light Mode">{{ icon('theme') }}</button>
                     </li>
                 </ul>
             </div>
@@ -249,7 +249,7 @@
                 if (notifs.length === 0) {
                     listContainer.innerHTML = `
                         <div class="p-5 text-center">
-                            <span class="fs-1 opacity-50 mb-3 d-block">📭</span>
+                            <span class="fs-1 opacity-50 mb-3 d-block"></span>
                             <p class="text-muted small mb-0 fw-medium">All caught up! No active alerts.</p>
                         </div>
                     `;

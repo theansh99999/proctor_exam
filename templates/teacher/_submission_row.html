@@ -10,10 +10,10 @@
                     <a href="/teacher/exam/{{ exam.id }}/student/{{ sub.student_id }}/report"
                        class="fw-bold mb-0 text-decoration-none text-body-emphasis"
                        style="font-size: 1.05rem;">
-                        {{ sub.student_name }} <span class="text-primary" style="font-size:0.8rem;">↗</span>
+                        {{ sub.student_name }} <span class="text-primary" style="font-size:0.8rem;">{{ icon('external') }}</span>
                     </a>
                     <small class="{% if sub.score >= passing_marks %}text-success{% else %}text-danger{% endif %} fw-bold d-block">
-                        {% if sub.score >= passing_marks %}✅ Passed{% else %}❌ Failed{% endif %}
+                        {% if sub.score >= passing_marks %}{{ icon('check-circle') }} Passed{% else %}{{ icon('x-circle') }} Failed{% endif %}
                     </small>
                 </div>
             </div>

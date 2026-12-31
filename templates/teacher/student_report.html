@@ -3,7 +3,7 @@
 {% block content %}
 <div class="mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
     <a href="/teacher/exam/{{ exam.id }}/submissions" class="text-decoration-none">&larr; Back to Submissions</a>
-    <a href="/teacher/exam/{{ exam.id }}/student/{{ student.id }}/flags" class="btn btn-outline-danger btn-sm fw-bold rounded-pill px-3">⚠️ Audit Log</a>
+    <a href="/teacher/exam/{{ exam.id }}/student/{{ student.id }}/flags" class="btn btn-outline-danger btn-sm fw-bold rounded-pill px-3">{{ icon('alert') }} Audit Log</a>
 </div>
 
 <!-- Header Card -->
@@ -18,7 +18,7 @@
                 <h3 class="fw-bold mb-0">{{ student.name }}</h3>
                 <p class="text-muted mb-0 small">{{ student.email }}</p>
                 <span class="badge {% if submission.score >= passing_marks %}bg-success{% else %}bg-danger{% endif %} mt-1 px-3 py-1 rounded-pill fw-bold">
-                    {% if submission.score >= passing_marks %}✅ Passed{% else %}❌ Failed{% endif %}
+                    {% if submission.score >= passing_marks %}{{ icon('check-circle') }} Passed{% else %}{{ icon('x-circle') }} Failed{% endif %}
                 </span>
             </div>
         </div>
@@ -66,7 +66,7 @@
 <!-- Answer Sheet -->
 <div class="card glass-card border-0 shadow-sm mb-5">
     <div class="card-body p-4">
-        <h4 class="fw-bold mb-4">📄 Answer Sheet — {{ exam.title }}</h4>
+        <h4 class="fw-bold mb-4">{{ icon('file') }} Answer Sheet — {{ exam.title }}</h4>
         <div class="d-flex flex-column gap-3">
             {% for row in report_rows %}
             <div class="rounded-3 border p-4
@@ -83,9 +83,9 @@
                         {% if row.skipped %}
                         <span class="badge bg-secondary rounded-pill px-3">⏭ Skipped</span>
                         {% elif row.is_correct %}
-                        <span class="badge bg-success rounded-pill px-3">✅ +{{ row.marks }}</span>
+                        <span class="badge bg-success rounded-pill px-3">{{ icon('check-circle') }} +{{ row.marks }}</span>
                         {% else %}
-                        <span class="badge bg-danger rounded-pill px-3">❌ Wrong</span>
+                        <span class="badge bg-danger rounded-pill px-3">{{ icon('x-circle') }} Wrong</span>
                         {% endif %}
                         <span class="badge bg-primary bg-opacity-20 text-primary rounded-pill">{{ row.marks }} marks</span>
                     </div>
@@ -105,7 +105,7 @@
                              style="width:28px; height:28px; flex-shrink:0; font-size:0.85rem;
                                     background: {% if is_correct %}rgba(34,197,94,0.2){% elif is_selected %}rgba(239,68,68,0.2){% else %}rgba(128,128,128,0.15){% endif %};
                                     color: {% if is_correct %}#22c55e{% elif is_selected %}#ef4444{% else %}var(--text-color){% endif %};">
-                            {% if is_correct %}✔{% elif is_selected %}✘{% else %}○{% endif %}
+                            {% if is_correct %}{{ icon('check') }}{% elif is_selected %}{{ icon('x') }}{% else %}○{% endif %}
                         </div>
 
                         <span class="fw-medium {% if is_correct %}text-success{% elif is_selected %}text-danger{% else %}text-muted{% endif %}">
@@ -115,7 +115,7 @@
                         {% if is_selected and not is_correct %}
                         <span class="badge bg-danger bg-opacity-20 text-danger ms-auto" style="font-size:0.7rem;">Your Answer</span>
                         {% elif is_correct and is_selected %}
-                        <span class="badge bg-success bg-opacity-20 text-success ms-auto" style="font-size:0.7rem;">✔ Your Correct Answer</span>
+                        <span class="badge bg-success bg-opacity-20 text-success ms-auto" style="font-size:0.7rem;">{{ icon('check') }} Your Correct Answer</span>
                         {% elif is_correct %}
                         <span class="badge bg-success bg-opacity-20 text-success ms-auto" style="font-size:0.7rem;">Correct Answer</span>
                         {% endif %}

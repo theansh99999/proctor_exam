@@ -3,12 +3,12 @@
 {% block content %}
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
     <div>
-        <h2 class="fw-bold mb-1">👥 User Administration</h2>
+        <h2 class="fw-bold mb-1">{{ icon('users') }} User Administration</h2>
         <p class="text-muted mb-0">Role assignments, lifecycle states, password resets, and CSV bulk onboarding.</p>
     </div>
     <div class="d-flex gap-2">
         <button class="btn btn-outline-success fw-bold rounded-pill" data-bs-toggle="modal" data-bs-target="#bulkImportModal">
-            📥 Bulk CSV Import
+            {{ icon('download') }} Bulk CSV Import
         </button>
         <button class="btn btn-primary fw-bold rounded-pill" data-bs-toggle="modal" data-bs-target="#createUserModal">
             + New User
@@ -118,25 +118,25 @@
                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm">
                                     <li>
                                         <button class="dropdown-item" onclick="promptRoleChange({{ u.id }}, '{{ u.role }}')">
-                                            🏷️ Change Role
+                                            {{ icon('tag') }} Change Role
                                         </button>
                                     </li>
                                     <li>
                                         <button class="dropdown-item" onclick="resetPassword({{ u.id }})">
-                                            🔑 Reset Password
+                                            {{ icon('lock') }} Reset Password
                                         </button>
                                     </li>
                                     <li><hr class="dropdown-divider"></li>
                                     {% if u.is_suspended %}
                                     <li>
                                         <button class="dropdown-item text-success fw-bold" onclick="updateUserStatus({{ u.id }}, null, false)">
-                                            ✅ Unsuspend User
+                                            {{ icon('check-circle') }} Unsuspend User
                                         </button>
                                     </li>
                                     {% else %}
                                     <li>
                                         <button class="dropdown-item text-danger fw-bold" onclick="updateUserStatus({{ u.id }}, null, true)">
-                                            ⛔ Suspend User
+                                            {{ icon('ban') }} Suspend User
                                         </button>
                                     </li>
                                     {% endif %}

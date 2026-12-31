@@ -3,10 +3,10 @@
 {% block content %}
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
     <div>
-        <h2 class="fw-bold mb-1">📊 Administrative Activity Monitoring</h2>
+        <h2 class="fw-bold mb-1">{{ icon('chart') }} Administrative Activity Monitoring</h2>
         <p class="text-muted mb-0">System failures, security anomalies, failed logins, and suspended accounts.</p>
     </div>
-    <a href="/admin/dashboard" class="btn btn-outline-secondary rounded-pill">← Dashboard</a>
+    <a href="/admin/dashboard" class="btn btn-outline-secondary rounded-pill">{{ icon('arrow-left') }} Dashboard</a>
 </div>
 
 <!-- Four Anomaly Cards -->
@@ -46,7 +46,7 @@
     <div class="col-lg-6">
         <div class="card glass-card border-0 shadow-sm h-100">
             <div class="card-header bg-transparent border-0 pt-3 px-3">
-                <h6 class="fw-bold mb-0 text-danger">⚠️ Recent Failed Logins</h6>
+                <h6 class="fw-bold mb-0 text-danger">{{ icon('alert') }} Recent Failed Logins</h6>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -81,7 +81,7 @@
     <div class="col-lg-6">
         <div class="card glass-card border-0 shadow-sm h-100">
             <div class="card-header bg-transparent border-0 pt-3 px-3">
-                <h6 class="fw-bold mb-0 text-warning">⛔ Suspended Users List</h6>
+                <h6 class="fw-bold mb-0 text-warning">{{ icon('ban') }} Suspended Users List</h6>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -116,7 +116,7 @@
     <div class="col-lg-6">
         <div class="card glass-card border-0 shadow-sm h-100">
             <div class="card-header bg-transparent border-0 pt-3 px-3">
-                <h6 class="fw-bold mb-0 text-primary">🔗 Integration Error History</h6>
+                <h6 class="fw-bold mb-0 text-primary">{{ icon('link') }} Integration Error History</h6>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -151,7 +151,7 @@
     <div class="col-lg-6">
         <div class="card glass-card border-0 shadow-sm h-100">
             <div class="card-header bg-transparent border-0 pt-3 px-3">
-                <h6 class="fw-bold mb-0 text-danger">📨 Email Delivery Errors</h6>
+                <h6 class="fw-bold mb-0 text-danger">{{ icon('send') }} Email Delivery Errors</h6>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">

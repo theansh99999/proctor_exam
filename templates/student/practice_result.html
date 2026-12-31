@@ -2,8 +2,8 @@
 
 {% block content %}
 <div class="mb-4 d-flex align-items-center gap-3">
-    <a href="/student/dashboard" class="btn btn-outline-secondary border-secondary border-opacity-25 fw-bold rounded-pill px-3 shadow-sm" style="color: var(--text-color);">← Dashboard</a>
-    <span class="badge bg-warning text-dark rounded-pill px-3 py-2 fw-bold">📖 Practice Results</span>
+    <a href="/student/dashboard" class="btn btn-outline-secondary border-secondary border-opacity-25 fw-bold rounded-pill px-3 shadow-sm" style="color: var(--text-color);">{{ icon('arrow-left') }} Dashboard</a>
+    <span class="badge bg-warning text-dark rounded-pill px-3 py-2 fw-bold">{{ icon('book') }} Practice Results</span>
 </div>
 
 <!-- Score Card -->
@@ -12,13 +12,13 @@
         <div class="col-md-6 d-flex align-items-center gap-3 mb-3 mb-md-0">
             <div class="{% if passed %}bg-success{% else %}bg-danger{% endif %} text-white fw-bold fs-2 d-flex justify-content-center align-items-center rounded-circle shadow"
                  style="width: 70px; height: 70px; flex-shrink: 0;">
-                {% if passed %}✅{% else %}❌{% endif %}
+                {% if passed %}{{ icon('check-circle') }}{% else %}{{ icon('x-circle') }}{% endif %}
             </div>
             <div>
                 <h3 class="fw-bold mb-1">{{ exam.title }}</h3>
                 <p class="text-muted mb-1 small">Practice Mode — Score not recorded</p>
                 <span class="badge {% if passed %}bg-success{% else %}bg-danger{% endif %} px-3 py-1 rounded-pill fw-bold">
-                    {% if passed %}✅ Would Have Passed{% else %}❌ Would Have Failed{% endif %}
+                    {% if passed %}{{ icon('check-circle') }} Would Have Passed{% else %}{{ icon('x-circle') }} Would Have Failed{% endif %}
                 </span>
             </div>
         </div>
@@ -63,7 +63,7 @@
 <!-- Answer Sheet -->
 <div class="card glass-card border-0 shadow-sm mb-5">
     <div class="card-body p-4">
-        <h4 class="fw-bold mb-4">📄 Answer Review — {{ exam.title }}</h4>
+        <h4 class="fw-bold mb-4">{{ icon('file') }} Answer Review — {{ exam.title }}</h4>
         <div class="d-flex flex-column gap-3">
             {% for row in report_rows %}
             <div class="rounded-3 border p-4
@@ -79,9 +79,9 @@
                         {% if row.skipped %}
                         <span class="badge bg-secondary rounded-pill px-3">⏭ Skipped</span>
                         {% elif row.is_correct %}
-                        <span class="badge bg-success rounded-pill px-3">✅ +{{ row.marks }}</span>
+                        <span class="badge bg-success rounded-pill px-3">{{ icon('check-circle') }} +{{ row.marks }}</span>
                         {% else %}
-                        <span class="badge bg-danger rounded-pill px-3">❌ Wrong</span>
+                        <span class="badge bg-danger rounded-pill px-3">{{ icon('x-circle') }} Wrong</span>
                         {% endif %}
                         <span class="badge bg-primary bg-opacity-20 text-primary rounded-pill">{{ row.marks }} marks</span>
                     </div>
@@ -99,7 +99,7 @@
                              style="width:28px; height:28px; flex-shrink:0; font-size:0.85rem;
                                     background: {% if is_correct %}rgba(34,197,94,0.2){% elif is_selected %}rgba(239,68,68,0.2){% else %}rgba(128,128,128,0.15){% endif %};
                                     color: {% if is_correct %}#22c55e{% elif is_selected %}#ef4444{% else %}var(--text-color){% endif %};">
-                            {% if is_correct %}✔{% elif is_selected %}✘{% else %}○{% endif %}
+                            {% if is_correct %}{{ icon('check') }}{% elif is_selected %}{{ icon('x') }}{% else %}○{% endif %}
                         </div>
 
                         <span class="fw-medium {% if is_correct %}text-success{% elif is_selected %}text-danger{% else %}text-muted{% endif %}">
@@ -109,7 +109,7 @@
                         {% if is_selected and not is_correct %}
                         <span class="badge bg-danger bg-opacity-20 text-danger ms-auto" style="font-size:0.7rem;">Your Answer</span>
                         {% elif is_correct and is_selected %}
-                        <span class="badge bg-success bg-opacity-20 text-success ms-auto" style="font-size:0.7rem;">✔ Your Correct Answer</span>
+                        <span class="badge bg-success bg-opacity-20 text-success ms-auto" style="font-size:0.7rem;">{{ icon('check') }} Your Correct Answer</span>
                         {% elif is_correct %}
                         <span class="badge bg-success bg-opacity-20 text-success ms-auto" style="font-size:0.7rem;">Correct Answer</span>
                         {% endif %}
@@ -123,7 +123,7 @@
 </div>
 
 <div class="text-center mb-5">
-    <a href="/student/practice_exam/{{ exam.id }}" class="btn btn-warning fw-bold px-5 py-2 shadow me-3 text-dark">🔄 Retry Practice</a>
-    <a href="/student/dashboard" class="btn btn-outline-secondary fw-bold px-5 py-2" style="color: var(--text-color);">← Back to Dashboard</a>
+    <a href="/student/practice_exam/{{ exam.id }}" class="btn btn-warning fw-bold px-5 py-2 shadow me-3 text-dark">{{ icon('refresh') }} Retry Practice</a>
+    <a href="/student/dashboard" class="btn btn-outline-secondary fw-bold px-5 py-2" style="color: var(--text-color);">{{ icon('arrow-left') }} Back to Dashboard</a>
 </div>
 {% endblock %}

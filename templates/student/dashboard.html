@@ -7,7 +7,7 @@
         <p class="text-muted mb-0">Welcome, {{ user.name }}! Here are your exams.</p>
     </div>
     <a href="/student/performance" class="btn btn-primary-custom fw-bold shadow-sm d-flex align-items-center gap-2" style="border-radius: 12px; padding: 0.6rem 1.2rem;">
-        <span class="fs-5">📊</span> Performance Analysis
+        <span class="fs-5">{{ icon('chart') }}</span> Performance Analysis
     </a>
 </div>
 
@@ -79,7 +79,7 @@
             <div class="col-12">
                 <div class="card glass-card border-0 shadow-sm text-center p-5">
                     <div class="mb-3">
-                        <span style="font-size: 3rem;">📝</span>
+                        <span style="font-size: 3rem;">{{ icon('edit') }}</span>
                     </div>
                     <h5 class="fw-bold text-muted mb-2">No Active Exams Right Now</h5>
                     <p class="text-muted small mb-4">You're all caught up! Wait for your teacher to schedule an exam.</p>
@@ -109,7 +109,7 @@
 
                         <div class="mb-4">
                             <div class="d-flex align-items-center mb-2 text-muted">
-                                <span class="me-2" style="font-size: 1.1rem;">📅</span>
+                                <span class="me-2" style="font-size: 1.1rem;">{{ icon('calendar') }}</span>
                                 <span class="small fw-medium">{{ exam.start_time.strftime('%A, %b %d') }}</span>
                             </div>
                             <div class="d-flex align-items-center mb-2 text-muted">
@@ -117,7 +117,7 @@
                                 <span class="small fw-medium">{{ exam.start_time.strftime('%I:%M %p') }}</span>
                             </div>
                             <div class="d-flex align-items-center text-muted">
-                                <span class="me-2" style="font-size: 1.1rem;">⏳</span>
+                                <span class="me-2" style="font-size: 1.1rem;">{{ icon('clock') }}</span>
                                 <span class="small fw-medium">{{ exam.duration_minutes }} Mins Duration</span>
                             </div>
 
@@ -130,7 +130,7 @@
                         </div>
 
                         <button id="start-btn-{{ exam.id }}" class="btn btn-outline-warning w-100 fw-bold border-2" style="background-color: rgba(245, 158, 11, 0.1);" onclick="alert('This exam has not started yet. Please wait until {{ exam.start_time.strftime('%I:%M %p on %b %d') }}.')">
-                            🔒 Start Exam
+                            {{ icon('lock') }} Start Exam
                         </button>
                     </div>
                 </div>
@@ -139,7 +139,7 @@
             <div class="col-12">
                 <div class="card glass-card border-0 shadow-sm text-center p-5" style="background-color: rgba(0,0,0,0.02);">
                     <div class="mb-3">
-                        <span style="font-size: 3.5rem; opacity: 0.9;">📅</span>
+                        <span style="font-size: 3.5rem; opacity: 0.9;">{{ icon('calendar') }}</span>
                     </div>
                     <h5 class="fw-bold text-muted mb-2">Schedule is Clear</h5>
                     <p class="text-muted small mb-4">You have no upcoming tests scheduled. Keep reviewing your notes or ask your teacher to assign a new exam.</p>
@@ -156,13 +156,13 @@
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
             <h4 class="fw-bold mb-0">Past Exams</h4>
             <div class="d-flex gap-2 align-items-center">
-                <input type="text" id="pastExamSearch" class="form-control bg-body-tertiary border-secondary border-opacity-25" placeholder="🔍 Search exams..." oninput="filterPastExams()" style="min-width: 180px; max-width: 250px;">
+                <input type="text" id="pastExamSearch" class="form-control bg-body-tertiary border-secondary border-opacity-25" placeholder=" Search exams..." oninput="filterPastExams()" style="min-width: 180px; max-width: 250px;">
                 <select aria-label="Filter past exams" id="pastExamFilter" class="form-select bg-body-tertiary border-secondary border-opacity-25 fw-medium" onchange="filterPastExams()" style="min-width: 140px;">
                     <option value="all">All Statuses</option>
                     <option value="completed">Completed Total</option>
-                    <option value="passed">✅ Passed</option>
-                    <option value="failed">❌ Failed</option>
-                    <option value="missed">🚫 Missed</option>
+                    <option value="passed">{{ icon('check-circle') }} Passed</option>
+                    <option value="failed">{{ icon('x-circle') }} Failed</option>
+                    <option value="missed">{{ icon('ban') }} Missed</option>
                 </select>
             </div>
         </div>
@@ -192,7 +192,7 @@
                             </div>
                         </div>
                         <a href="/student/practice_exam/{{ item.exam.id }}" class="btn btn-warning w-100 fw-bold text-dark border-2">
-                            📖 Practice This Exam
+                            {{ icon('book') }} Practice This Exam
                         </a>
                     </div>
                     {% else %}
@@ -201,7 +201,7 @@
                     <div class="card-body p-4">
                         <div class="d-flex justify-content-between align-items-start mb-3">
                             <h5 class="card-title fw-bold text-primary mb-0" style="color: var(--primary-color) !important;">{{ item.exam.title }}</h5>
-                            <span class="badge bg-{{ score_color }} rounded-pill fw-bold">{% if item.score >= passed_val %}✅ Passed{% else %}❌ Failed{% endif %}</span>
+                            <span class="badge bg-{{ score_color }} rounded-pill fw-bold">{% if item.score >= passed_val %}{{ icon('check-circle') }} Passed{% else %}{{ icon('x-circle') }} Failed{% endif %}</span>
                         </div>
                         <div class="mb-4">
                             <div class="d-flex justify-content-between mb-1">
@@ -215,10 +215,10 @@
                         </div>
                         <div class="d-flex flex-column gap-2 mt-3">
                             <a href="/student/practice_exam/{{ item.exam.id }}" class="btn btn-warning w-100 fw-bold text-dark border-2 text-decoration-none bg-opacity-75">
-                                📖 Practice Again
+                                {{ icon('book') }} Practice Again
                             </a>
                             <a href="/student/my_report/{{ item.exam.id }}" class="btn btn-outline-primary w-100 fw-bold border-2 text-decoration-none">
-                                📊 View Analysis
+                                {{ icon('chart') }} View Analysis
                             </a>
                         </div>
                     </div>
@@ -229,7 +229,7 @@
             <div class="col-12 w-100" id="past_exams_empty">
                 <div class="card glass-card border-0 shadow-sm text-center p-5" style="background-color: rgba(0,0,0,0.02);">
                     <div class="mb-3">
-                        <span style="font-size: 3.5rem; opacity: 0.9;">📭</span>
+                        <span style="font-size: 3.5rem; opacity: 0.9;">{{ icon('inbox') }}</span>
                     </div>
                     <h5 class="fw-bold text-muted mb-2">No History Found</h5>
                     <p class="text-muted small mb-4">You haven't completed any exams yet.</p>
@@ -238,7 +238,7 @@
             {% endfor %}
             <div class="col-12 w-100 d-none" id="past_exams_no_match">
                 <div class="card glass-card border-0 shadow-sm text-center p-5" style="background-color: rgba(0,0,0,0.02);">
-                    <span style="font-size: 3.5rem; opacity: 0.9;">🔍</span>
+                    <span style="font-size: 3.5rem; opacity: 0.9;">{{ icon('search') }}</span>
                     <h5 class="fw-bold text-muted mb-0">No matching exams found</h5>
                 </div>
             </div>
@@ -333,7 +333,7 @@
             const distance = startTime - now;
 
             if (distance < 0) {
-                timer.innerHTML = "✅ Live Now! Refreshing...";
+                timer.innerHTML = " Live Now! Refreshing...";
                 timer.classList.remove('text-body-emphasis', 'text-warning');
                 timer.classList.add('text-success');
 

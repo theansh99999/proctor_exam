@@ -2,8 +2,8 @@
 
 {% block content %}
 <div class="mb-4 d-flex align-items-center gap-3">
-    <a href="/student/dashboard" class="btn btn-outline-secondary border-secondary border-opacity-25 fw-bold rounded-pill px-3 shadow-sm" style="color: var(--text-color);">← Dashboard</a>
-    <span class="badge bg-warning text-dark rounded-pill px-3 py-2 fw-bold">📖 Practice Zone</span>
+    <a href="/student/dashboard" class="btn btn-outline-secondary border-secondary border-opacity-25 fw-bold rounded-pill px-3 shadow-sm" style="color: var(--text-color);">{{ icon('arrow-left') }} Dashboard</a>
+    <span class="badge bg-warning text-dark rounded-pill px-3 py-2 fw-bold">{{ icon('book') }} Practice Zone</span>
 </div>
 
 <div class="mb-4">
@@ -22,11 +22,11 @@
                     <span class="badge bg-warning text-dark rounded-pill fw-bold">Practice</span>
                 </div>
                 <div class="mb-4">
-                    <p class="text-muted small mb-1"><span style="font-size: 1.1rem;">⏳</span> {{ exam.duration_minutes }} Mins Duration</p>
-                    <p class="text-muted small mb-0"><span style="font-size: 1.1rem;">🎯</span> {{ exam.default_marks }} Marks per Question</p>
+                    <p class="text-muted small mb-1"><span style="font-size: 1.1rem;">{{ icon('clock') }}</span> {{ exam.duration_minutes }} Mins Duration</p>
+                    <p class="text-muted small mb-0"><span style="font-size: 1.1rem;">{{ icon('target') }}</span> {{ exam.default_marks }} Marks per Question</p>
                 </div>
                 <a href="/student/practice_exam/{{ exam.id }}" class="btn btn-warning w-100 fw-bold text-dark border-2">
-                    📖 Start Practice
+                    {{ icon('book') }} Start Practice
                 </a>
             </div>
         </div>
@@ -35,7 +35,7 @@
     <div class="col-12">
         <div class="card glass-card border-0 shadow-sm text-center p-5">
             <div class="mb-3">
-                <span style="font-size: 3rem;">📭</span>
+                <span style="font-size: 3rem;">{{ icon('inbox') }}</span>
             </div>
             <h5 class="fw-bold text-muted mb-2">No Practice Tests Available</h5>
             <p class="text-muted small mb-0">There are no past exams available for practice yet. Exams appear here automatically after their scheduled time ends.</p>

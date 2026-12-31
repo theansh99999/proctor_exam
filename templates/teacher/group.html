@@ -17,7 +17,7 @@
                     <button class="btn btn-outline-primary btn-sm fw-bold rounded-pill"
                             data-bs-toggle="modal" data-bs-target="#bulkStudentsModal"
                             aria-label="Bulk add students to this group">
-                        📥 Bulk add students
+                        {{ icon('download') }} Bulk add students
                     </button>
                 </div>
                 <form method="POST" action="/teacher/group/{{ group.id }}/add_member" class="mb-5">

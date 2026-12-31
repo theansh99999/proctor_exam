@@ -9,7 +9,7 @@
 </style>
 <div class="mb-4 d-flex justify-content-between align-items-center">
     <a href="/teacher/dashboard" class="text-decoration-none">&larr; Back to Dashboard</a>
-    <a href="/teacher/exam/{{ exam.id }}/export/csv" class="btn btn-success fw-bold shadow-sm">⬇️ Download CSV</a>
+    <a href="/teacher/exam/{{ exam.id }}/export/csv" class="btn btn-success fw-bold shadow-sm">{{ icon('arrow-down') }} Download CSV</a>
 </div>
 
 <!-- Exam Header -->
@@ -18,9 +18,9 @@
         <div>
             <h3 class="fw-bold mb-1">{{ exam.title }}</h3>
             <p class="text-muted mb-0 small">
-                📅 {{ exam.start_time.strftime('%b %d, %Y') }} &nbsp;·&nbsp;
-                ⏱ {{ exam.duration_minutes }} mins &nbsp;·&nbsp;
-                👥 {{ total_submissions }} submission{{ 's' if total_submissions != 1 }}
+                {{ icon('calendar') }} {{ exam.start_time.strftime('%b %d, %Y') }} &nbsp;·&nbsp;
+                {{ icon('clock') }} {{ exam.duration_minutes }} mins &nbsp;·&nbsp;
+                {{ icon('users') }} {{ total_submissions }} submission{{ 's' if total_submissions != 1 }}
             </p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
@@ -38,28 +38,28 @@
 <div class="row g-3 mb-4">
     <div class="col-md-3">
         <div class="card glass-card text-center h-100 p-3 border-0">
-            <span class="fs-1 mb-1">📝</span>
+            <span class="fs-1 mb-1">{{ icon('edit') }}</span>
             <h5 class="text-muted mb-1" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px;">Total Submissions</h5>
             <h2 class="fw-bold text-primary display-5 mb-0">{{ total_submissions }}</h2>
         </div>
     </div>
     <div class="col-md-3">
         <div class="card glass-card text-center h-100 p-3 border-0">
-            <span class="fs-1 mb-1">✅</span>
+            <span class="fs-1 mb-1">{{ icon('check-circle') }}</span>
             <h5 class="text-muted mb-1" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px;">Passed</h5>
             <h2 class="fw-bold text-success display-5 mb-0">{{ total_passed }}</h2>
         </div>
     </div>
     <div class="col-md-3">
         <div class="card glass-card text-center h-100 p-3 border-0">
-            <span class="fs-1 mb-1">❌</span>
+            <span class="fs-1 mb-1">{{ icon('x-circle') }}</span>
             <h5 class="text-muted mb-1" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px;">Failed</h5>
             <h2 class="fw-bold text-danger display-5 mb-0">{{ total_failed }}</h2>
         </div>
     </div>
     <div class="col-md-3">
         <div class="card glass-card text-center h-100 p-3 border-0">
-            <span class="fs-1 mb-1">📊</span>
+            <span class="fs-1 mb-1">{{ icon('chart') }}</span>
             <h5 class="text-muted mb-1" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px;">Class Average</h5>
             <h2 class="fw-bold {% if avg_score >= ((passing_marks / total_possible) * 100) %}text-success{% else %}text-danger{% endif %} display-5 mb-0">{{ avg_score }}%</h2>
         </div>
@@ -94,7 +94,7 @@
 {% if question_analysis %}
 <div class="card glass-card border-0 shadow-sm mb-4">
     <div class="card-body p-4">
-        <h4 class="fw-bold mb-4">📋 Question Analysis</h4>
+        <h4 class="fw-bold mb-4">{{ icon('clipboard') }} Question Analysis</h4>
         <div class="accordion" id="questionAccordion">
             {% for q in question_analysis %}
             <div class="accordion-item border border-secondary border-opacity-25 mb-2 rounded-3 overflow-hidden" style="background: var(--surface-color);">
@@ -108,8 +108,8 @@
                                 {{ q.text[:80] }}{% if q.text|length > 80 %}…{% endif %}
                             </span>
                             <div class="d-flex gap-2">
-                                <span class="badge bg-success rounded-pill">✅ {{ q.correct_count }} correct</span>
-                                <span class="badge bg-danger rounded-pill">❌ {{ q.wrong_count }} wrong</span>
+                                <span class="badge bg-success rounded-pill">{{ icon('check-circle') }} {{ q.correct_count }} correct</span>
+                                <span class="badge bg-danger rounded-pill">{{ icon('x-circle') }} {{ q.wrong_count }} wrong</span>
                                 {% if q.skipped_count > 0 %}
                                 <span class="badge bg-secondary rounded-pill">⏭ {{ q.skipped_count }} skipped</span>
                                 {% endif %}
@@ -144,7 +144,7 @@
                                 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
                                     <div class="d-flex align-items-start gap-2">
                                         {% if opt.is_correct %}
-                                        <span class="badge bg-success mt-1">✔</span>
+                                        <span class="badge bg-success mt-1">{{ icon('check') }}</span>
                                         {% else %}
                                         <span class="badge bg-secondary mt-1">○</span>
                                         {% endif %}
@@ -228,7 +228,7 @@
                     {% include "teacher/_submission_row.html" %}
                     {% else %}
                     <div class="text-center p-5 border border-secondary border-opacity-25 rounded-3" style="border-style: dashed !important;">
-                        <span class="fs-1 d-block mb-3 opacity-50">📂</span>
+                        <span class="fs-1 d-block mb-3 opacity-50">{{ icon('inbox') }}</span>
                         <h5 class="fw-bold mb-1">No submissions yet</h5>
                         <p class="small text-muted mb-0">Results will appear here once students complete the exam.</p>
                     </div>
@@ -244,7 +244,7 @@
                     {% include "teacher/_submission_row.html" %}
                     {% else %}
                     <div class="text-center p-5 border border-success border-opacity-25 rounded-3">
-                        <span class="fs-1 d-block mb-2 opacity-50">🏅</span>
+                        <span class="fs-1 d-block mb-2 opacity-50">{{ icon('trophy') }}</span>
                         <p class="text-muted fw-medium mb-0">No students have passed yet.</p>
                     </div>
                     {% endfor %}
@@ -259,7 +259,7 @@
                     {% include "teacher/_submission_row.html" %}
                     {% else %}
                     <div class="text-center p-5 border border-success border-opacity-25 rounded-3">
-                        <span class="fs-1 d-block mb-2 opacity-50">🎉</span>
+                        <span class="fs-1 d-block mb-2 opacity-50">{{ icon('sparkles') }}</span>
                         <p class="text-muted fw-medium mb-0">No students have failed — great result!</p>
                     </div>
                     {% endfor %}
@@ -283,7 +283,7 @@
         </div>
         <button type="button" class="btn btn-outline-primary fw-bold rounded-pill" id="servicenow-sync-btn"
                 onclick="syncToServiceNow()">
-            ↗️ Export to ServiceNow
+            {{ icon('external') }} Export to ServiceNow
         </button>
     </div>
 </div>

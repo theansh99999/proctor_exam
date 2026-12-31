@@ -2004,3 +2004,30 @@ Still open for Ansh:
   statistics. Bounded by cohort size, not by the page.
 - The submissions chart still carries one label per submission. Small next to
   the old HTML, but it grows with the cohort.
+
+## Cycle 46 - interface icons are SVG, not emoji
+
+- **C46-1 (S3, fixed) the UI used emoji characters as icons.** 350 occurrences
+  of 71 distinct glyphs across 38 templates: ✅ ❌ ⚙️ 🎓 👥 📊 ✍️ 🔍 and so on.
+  Whether those render at all depends on the machine - this sandbox's headless
+  Chrome has no emoji font, so every screenshot showed empty boxes - and Windows,
+  macOS and Android each draw them differently. A placement demo cannot show
+  boxes, so every one is now an inline SVG that inherits the surrounding text
+  colour and size (`core/icons.py`, `{{ icon('name') }}` in templates).
+  - 104 emoji mapped to 60 icons; unknown names render nothing, so a template
+    can never break on a missing icon.
+  - Emoji inside `<script>` blocks (toast strings) were removed rather than
+    replaced, because SVG markup inside a JS string would be shown as text.
+  - Icons that had been placed inside HTML attributes (`placeholder="🔍 …"`)
+    rendered as markup in the attribute; those are now plain text.
+  - Verified in Chrome: dashboard, submissions, group and monitor pages render
+    SVG icons with no boxes, and the search placeholders are intact.
+
+## Cycle 47 - the load-test seeder and the score display
+
+- **C47-1 (S3, test harness) the "1.0 / 1" and "300.0%" in the cycle-44/45
+  screenshots was seed data, not a scoring bug.** The seeder created an exam with
+  no questions, so `total_possible` fell back to 1 while seeded scores were 1.0
+  and 3.0 - hence 300%. The seeder now builds a realistic paper (5 questions x
+  2 marks = 10 marks, pass at 5) and scores within it, and the page shows
+  "8.0 / 10.0" and 80.0%, which is correct.

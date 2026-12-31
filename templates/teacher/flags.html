@@ -15,7 +15,7 @@
     <div class="card-body p-4">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
             <div>
-                <h3 class="fw-bold mb-1">🛡️ Proctoring Security Audit</h3>
+                <h3 class="fw-bold mb-1">{{ icon('shield') }} Proctoring Security Audit</h3>
                 <p class="text-muted mb-0">
                     Candidate: <strong class="text-dark">{{ student.name }}</strong> ({{ student.email }}) &bull; Exam: <strong class="text-dark">{{ exam.title }}</strong>
                 </p>
@@ -56,7 +56,7 @@
                 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                     <div class="d-flex align-items-start gap-3">
                         <span class="fs-4">
-                            {% if flag.severity == 'critical' %}🚨{% elif flag.severity == 'high' %}⚠️{% elif flag.severity == 'low' %}ℹ️{% else %}🚩{% endif %}
+                            {% if flag.severity == 'critical' %}{{ icon('alert') }}{% elif flag.severity == 'high' %}{{ icon('alert') }}{% elif flag.severity == 'low' %}ℹ️{% else %}{{ icon('flag') }}{% endif %}
                         </span>
                         <div>
                             <div class="d-flex align-items-center gap-2 mb-1">
@@ -87,7 +87,7 @@
                     <!-- Review Actions -->
                     <div class="text-md-end">
                         <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#reviewForm_{{ flag.id }}">
-                            ✏️ Review / Update
+                            {{ icon('edit') }} Review / Update
                         </button>
                     </div>
                 </div>
@@ -116,7 +116,7 @@
             </div>
             {% else %}
             <div class="text-center p-5 border border-success border-opacity-25 rounded-4 bg-success bg-opacity-10 shadow-sm">
-                <span class="fs-1 d-block mb-3 text-success">🛡️</span>
+                <span class="fs-1 d-block mb-3 text-success">{{ icon('shield') }}</span>
                 <h4 class="fw-bold text-success mb-2">Clear Audit History</h4>
                 <p class="text-muted fw-medium mb-0">Automated Proctor found no cheating violations or disruptive behaviors recorded for this student during the session.</p>
             </div>

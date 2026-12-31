@@ -4,7 +4,7 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <a href="/teacher/dashboard" class="btn btn-sm btn-outline-secondary mb-3 border-2"><i class="bi bi-arrow-left"></i> Back to Dashboard</a>
-        <h2 class="fw-bold text-body-emphasis mb-1">📡 Live Monitor: {{ exam.title }}</h2>
+        <h2 class="fw-bold text-body-emphasis mb-1">{{ icon('broadcast') }} Live Monitor: {{ exam.title }}</h2>
         <p class="text-muted fw-medium mb-0">Group ID: {{ exam.group_id }} &bull; Ends at {{ exam.end_time.strftime('%I:%M %p') }}</p>
     </div>
     <div>
@@ -76,7 +76,7 @@
                     {% else %}
                     <tr id="no_subs">
                         <td colspan="3" class="text-center text-muted py-5">
-                            <span class="fs-1 opacity-50 d-block mb-3">⏳</span>
+                            <span class="fs-1 opacity-50 d-block mb-3">{{ icon('clock') }}</span>
                             <h5 class="fw-medium mb-0">Waiting for live data...</h5>
                             <p class="small">As students submit, their results will appear here magically.</p>
                         </td>
@@ -114,14 +114,14 @@
     <div class="card-body p-5">
         <div class="d-flex justify-content-between align-items-center mb-4">
             <div>
-                <h4 class="fw-bold mb-0">🚩 Live Proctoring Violations</h4>
+                <h4 class="fw-bold mb-0">{{ icon('flag') }} Live Proctoring Violations</h4>
                 <p class="text-muted small mb-0 mt-1">Suspicious activities detected during exam.</p>
             </div>
             <span class="badge bg-danger rounded-pill px-3 py-2 fs-6 shadow-sm" id="violation-count">0 Flags</span>
         </div>
         <div id="violations-list" style="max-height: 400px; overflow-y: auto;">
             <div class="text-center p-5 text-muted">
-                <span class="fs-1 opacity-50 d-block mb-3">✅</span>
+                <span class="fs-1 opacity-50 d-block mb-3">{{ icon('check-circle') }}</span>
                 <p class="fw-medium mb-0">No violations detected yet. Students are in compliance.</p>
             </div>
         </div>
@@ -194,7 +194,7 @@
             }
 
             // Toast
-            const alertMsg = `🎉 ${data.student_name} just successfully submitted! Score: ${data.score}`;
+            const alertMsg = ` ${data.student_name} just successfully submitted! Score: ${data.score}`;
             document.getElementById('toastMessage').innerText = alertMsg;
             const toastEl = document.getElementById('liveToast');
             const toast = new bootstrap.Toast(toastEl, { delay: 6000 });
@@ -225,7 +225,7 @@
                 <div class="d-flex justify-content-between align-items-start">
                     <div class="flex-grow-1">
                         <div class="d-flex align-items-center gap-2 mb-1">
-                            <h6 class="fw-bold text-danger mb-0">🚩 ${studentName}</h6>
+                            <h6 class="fw-bold text-danger mb-0"> ${studentName}</h6>
                             <span class="badge ${severity === 'critical' ? 'bg-danger' : (severity === 'high' ? 'bg-warning text-dark' : 'bg-secondary')} text-uppercase" style="font-size: 0.65em;">
                                 ${severity}
                             </span>
@@ -246,7 +246,7 @@
         document.getElementById('violation-count').innerText = `${violationCount} Flag${violationCount !== 1 ? 's' : ''}`;
 
         // Toast notification for violation
-        const violationToastMsg = `⚠️ ${studentName}: ${description} (${severity.toUpperCase()})`;
+        const violationToastMsg = ` ${studentName}: ${description} (${severity.toUpperCase()})`;
         document.getElementById('toastMessage').innerText = violationToastMsg;
         const toastEl = document.getElementById('liveToast');
         const toast = new bootstrap.Toast(toastEl, { delay: 8000 });

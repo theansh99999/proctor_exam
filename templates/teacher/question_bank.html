@@ -22,13 +22,13 @@
 
             <a href="/teacher/assessments" class="btn btn-outline-secondary">
 
-                ← Assessments
+                {{ icon('arrow-left') }} Assessments
 
             </a>
 
             <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#importModal">
 
-                📥 Bulk Import (CSV/JSON)
+                {{ icon('download') }} Bulk Import (CSV/JSON)
 
             </button>
 
@@ -258,7 +258,7 @@
 
                                         <span class="badge {% if opt.is_correct %}bg-success-subtle text-success border border-success{% else %}bg-light text-muted border{% endif %} me-1 mb-1">
 
-                                            {% if opt.is_correct %}✓ {% endif %}{{ opt.text }}
+                                            {% if opt.is_correct %}{{ icon('check') }} {% endif %}{{ opt.text }}
 
                                         </span>
 
@@ -370,7 +370,7 @@
 
                                             <div class="p-2 mb-2 rounded {% if opt.is_correct %}border border-success bg-success-subtle{% else %}border bg-light{% endif %}">
 
-                                                <strong>{% if opt.is_correct %}✓ [Correct] {% else %}○ {% endif %}</strong> {{ opt.text }}
+                                                <strong>{% if opt.is_correct %}{{ icon('check') }} [Correct] {% else %}○ {% endif %}</strong> {{ opt.text }}
 
                                                 {% if opt.explanation %}
 
@@ -492,13 +492,13 @@
 
                     <a href="/api/v1/question-bank/templates/csv" class="btn btn-sm btn-outline-secondary" download>
 
-                        ⬇ Download Sample CSV
+                        {{ icon('arrow-down') }} Download Sample CSV
 
                     </a>
 
                     <a href="/api/v1/question-bank/templates/json" class="btn btn-sm btn-outline-secondary" download>
 
-                        ⬇ Download Sample JSON
+                        {{ icon('arrow-down') }} Download Sample JSON
 
                     </a>
 

@@ -8,13 +8,13 @@
 
     <div>
 
-        <h2 class="fw-bold mb-1">⚙️ Organization Settings: {{ org.name }}</h2>
+        <h2 class="fw-bold mb-1">{{ icon('settings') }} Organization Settings: {{ org.name }}</h2>
 
         <p class="text-muted mb-0">Branding, assessment policies, and tenant configurations.</p>
 
     </div>
 
-    <a href="/admin/organizations" class="btn btn-outline-secondary rounded-pill">← Back to Organizations</a>
+    <a href="/admin/organizations" class="btn btn-outline-secondary rounded-pill">{{ icon('arrow-left') }} Back to Organizations</a>
 
 </div>
 
@@ -134,7 +134,7 @@
 
                 <button type="submit" class="btn btn-primary fw-bold px-4 py-2 rounded-pill">
 
-                    💾 Save Organization Settings
+                    {{ icon('save') }} Save Organization Settings
 
                 </button>
 
@@ -150,7 +150,7 @@
 
         <div class="card glass-card border-0 shadow-sm p-3 mb-3 bg-light">
 
-            <h6 class="fw-bold mb-2">🏢 Organization Overview</h6>
+            <h6 class="fw-bold mb-2">{{ icon('building') }} Organization Overview</h6>
 
             <div class="small mb-1"><strong>Name:</strong> {{ org.name }}</div>
 

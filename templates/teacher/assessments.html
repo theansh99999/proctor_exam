@@ -22,25 +22,25 @@
 
             <a href="/teacher/dashboard" class="btn btn-outline-secondary">
 
-                ← Back to Dashboard
+                {{ icon('arrow-left') }} Back to Dashboard
 
             </a>
 
             <a href="/teacher/question-bank" class="btn btn-outline-info">
 
-                📚 Question Bank
+                {{ icon('book') }} Question Bank
 
             </a>
 
             <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#blueprintsModal">
 
-                📑 Blueprints
+                {{ icon('file-text') }} Blueprints
 
             </button>
 
             <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#templatesModal">
 
-                📋 Templates
+                {{ icon('clipboard') }} Templates
 
             </button>
 
@@ -296,7 +296,7 @@
 
                                 <span class="badge bg-light text-dark border">
 
-                                    👤 {{ item.assigned_candidates }} candidates
+                                    {{ icon('user') }} {{ item.assigned_candidates }} candidates
 
                                 </span>
 
@@ -304,7 +304,7 @@
 
                                 <span class="badge bg-light text-dark border ms-1">
 
-                                    👥 {{ item.assigned_groups }} groups
+                                    {{ icon('users') }} {{ item.assigned_groups }} groups
 
                                 </span>
 

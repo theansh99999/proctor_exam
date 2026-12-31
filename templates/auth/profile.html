@@ -11,23 +11,23 @@
             <p class="text-muted d-block mb-3 fs-5">{{ user.email }}</p>
             {% if user.role == 'super_admin' %}
             <span class="badge bg-danger bg-opacity-25 text-danger border border-danger px-3 py-2 fs-6 text-uppercase mb-2 shadow-sm" style="letter-spacing: 1px;">
-                👑 Super Admin
+                {{ icon('crown') }} Super Admin
             </span>
             {% elif user.role in ('org_admin', 'admin') %}
             <span class="badge bg-warning bg-opacity-25 text-warning-emphasis border border-warning px-3 py-2 fs-6 text-uppercase mb-2 shadow-sm" style="letter-spacing: 1px;">
-                🏢 Organization Admin
+                {{ icon('building') }} Organization Admin
             </span>
             {% elif user.role in ('examiner', 'teacher', 'hr') %}
             <span class="badge bg-primary bg-opacity-25 text-primary border border-primary px-3 py-2 fs-6 text-uppercase mb-2 shadow-sm" style="letter-spacing: 1px;">
-                🛡️ Examiner
+                {{ icon('shield') }} Examiner
             </span>
             {% elif user.role == 'placement_officer' %}
             <span class="badge bg-info bg-opacity-25 text-info-emphasis border border-info px-3 py-2 fs-6 text-uppercase mb-2 shadow-sm" style="letter-spacing: 1px;">
-                💼 Placement Officer
+                {{ icon('clipboard') }} Placement Officer
             </span>
             {% else %}
             <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary px-3 py-2 fs-6 text-uppercase mb-2 shadow-sm" style="letter-spacing: 1px;">
-                🎓 Candidate
+                {{ icon('cap') }} Candidate
             </span>
             {% endif %}
             
@@ -45,7 +45,7 @@
             </div>
             
             <div class="mt-4 pt-2">
-                <a href="/settings" class="btn btn-outline-primary px-4 fw-bold shadow-sm rounded-pill py-2 w-100 border-2" style="transition: all 0.2s ease;">⚙️ Manage Configuration</a>
+                <a href="/settings" class="btn btn-outline-primary px-4 fw-bold shadow-sm rounded-pill py-2 w-100 border-2" style="transition: all 0.2s ease;">{{ icon('settings') }} Manage Configuration</a>
                 <a href="/dashboard" class="btn btn-light px-4 fw-bold shadow-sm rounded-pill py-2 w-100 border mt-3" style="transition: all 0.2s ease;">&larr; Return to Dashboard</a>
             </div>
         </div>

@@ -4,8 +4,8 @@
 <div class="row justify-content-center mt-3">
     <div class="col-md-7">
         <div class="d-flex justify-content-between align-items-center mb-4">
-            <h3 class="fw-bold mb-0 text-body-emphasis">⚙️ Account Settings</h3>
-            <a href="/profile" class="btn btn-sm btn-outline-secondary fw-bold rounded-pill px-3 shadow-sm">👤 View Profile</a>
+            <h3 class="fw-bold mb-0 text-body-emphasis">{{ icon('settings') }} Account Settings</h3>
+            <a href="/profile" class="btn btn-sm btn-outline-secondary fw-bold rounded-pill px-3 shadow-sm">{{ icon('user') }} View Profile</a>
         </div>
 
         {% if error %}
@@ -67,7 +67,7 @@
             <div id="settingsToast" class="toast align-items-center text-white bg-success border-0 shadow-lg" role="alert" aria-live="assertive" aria-atomic="true">
                 <div class="d-flex">
                     <div class="toast-body fw-bold">
-                        ✅ Settings updated successfully.
+                         Settings updated successfully.
                     </div>
                     <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
                 </div>
