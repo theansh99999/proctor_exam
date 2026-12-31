@@ -542,7 +542,7 @@ def check_attempt_eligibility(
     current_user: models.User = Depends(auth.require_auth_api)
 ):
     exam = AssessmentService.get_assessment(db, assessment_id, current_user)
-    target_student_id = student_id if (student_id and current_user.role in ("examiner", "teacher", "org_admin", "super_admin")) else current_user.id
+    target_student_id = student_id if (student_id and current_user.role in ("examiner", "teacher", "hr", "org_admin", "super_admin")) else current_user.id
     res = AttemptPolicyService.check_attempt_eligibility(db, exam, target_student_id)
     return success_response(
         data=res,

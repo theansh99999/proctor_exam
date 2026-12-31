@@ -38,6 +38,7 @@
                     <option value="" {% if not role_filter %}selected{% endif %}>All Roles</option>
                     <option value="candidate" {% if role_filter == 'candidate' %}selected{% endif %}>Candidate</option>
                     <option value="examiner" {% if role_filter == 'examiner' %}selected{% endif %}>Examiner</option>
+                    <option value="hr" {% if role_filter == 'hr' %}selected{% endif %}>HR</option>
                     <option value="org_admin" {% if role_filter == 'org_admin' %}selected{% endif %}>Org Admin</option>
                     {% if is_super_admin %}
                     <option value="super_admin" {% if role_filter == 'super_admin' %}selected{% endif %}>Super Admin</option>
@@ -223,6 +224,7 @@
                         <select name="role" class="form-select" required>
                             <option value="candidate">Candidate (Student)</option>
                             <option value="examiner">Examiner (Teacher)</option>
+                            <option value="hr">HR (same permissions as Teacher)</option>
                             {% if is_super_admin %}
                             <option value="org_admin">Organization Admin</option>
                             <option value="super_admin">Super Admin</option>
@@ -281,7 +283,7 @@
 
 <script>
 async function promptRoleChange(userId, currentRole) {
-    const newRole = prompt("Enter new role (candidate, examiner, org_admin):", currentRole);
+    const newRole = prompt("Enter new role (candidate, examiner, hr, org_admin):", currentRole);
     if (!newRole || newRole === currentRole) return;
     try {
         const res = await fetch(`/api/v1/admin/users/${userId}/role`, {

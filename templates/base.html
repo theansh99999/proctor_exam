@@ -34,7 +34,7 @@
                     {% if user %}
                         <!-- Notification Bell Dropdown -->
                         <li class="nav-item dropdown me-1 me-lg-3 d-flex align-items-center">
-                            {% if user.role in ('teacher', 'examiner', 'super_admin', 'org_admin') %}
+                            {% if user.role in ('teacher', 'examiner', 'hr', 'super_admin', 'org_admin') %}
                             <!-- TEACHER / ADMIN NOTIFICATIONS (Static from Jinja) -->
                             <a class="nav-link text-light position-relative d-flex align-items-center" href="#" id="notificationDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 1.3rem;">
                                 🔔
@@ -133,7 +133,7 @@
                                 <li><a class="dropdown-item py-2 fw-medium" href="/settings">⚙️ Settings</a></li>
                                 <li><a class="dropdown-item py-2 fw-medium" href="/notifications">🔔 Notification Hub</a></li>
                                 <li><a class="dropdown-item py-2 fw-medium" href="/notifications/preferences">🎛️ Notification Settings</a></li>
-                                {% if user.role in ('teacher', 'examiner', 'org_admin', 'super_admin') %}
+                                {% if user.role in ('teacher', 'examiner', 'hr', 'org_admin', 'super_admin') %}
                                 <li><a class="dropdown-item py-2 fw-medium" href="/teacher/announcements">📢 Communication Center</a></li>
                                 {% endif %}
                                 {% if user.role == 'super_admin' %}

@@ -40,6 +40,11 @@ class PlatformRole:
 
     CANDIDATE = "candidate"
 
+    # HR carries exactly the teacher permission level: an HR user creates and
+    # runs assessments the same way a teacher does. The role stays distinct in
+    # storage only so the interface can name the person's job.
+    HR = "hr"
+
 
 
     # Legacy aliases (100% backward compatible)
@@ -52,7 +57,7 @@ class PlatformRole:
 
 # Mapping sets
 
-TEACHER_ROLES: Set[str] = {PlatformRole.TEACHER, PlatformRole.EXAMINER}
+TEACHER_ROLES: Set[str] = {PlatformRole.TEACHER, PlatformRole.EXAMINER, PlatformRole.HR}
 
 STUDENT_ROLES: Set[str] = {PlatformRole.STUDENT, PlatformRole.CANDIDATE}
 
@@ -69,9 +74,8 @@ ALL_PLATFORM_ROLES: Set[str] = {
     PlatformRole.CANDIDATE,
 
     PlatformRole.TEACHER,
-
-    PlatformRole.STUDENT
-
+    PlatformRole.STUDENT,
+    PlatformRole.HR
 }
 
 
@@ -86,8 +90,9 @@ def normalize_role(role: Optional[str]) -> str:
 
     r = role.strip().lower()
 
-    if r in (PlatformRole.TEACHER, PlatformRole.EXAMINER):
-
+    if r in (PlatformRole.TEACHER, PlatformRole.EXAMINER, PlatformRole.HR):
+        # HR sits at the teacher permission level; nothing in the platform
+        # distinguishes what an HR user may do from what a teacher may do.
         return PlatformRole.EXAMINER
 
     if r in (PlatformRole.STUDENT, PlatformRole.CANDIDATE):
@@ -160,6 +165,8 @@ def get_role_display_name(role: Optional[str]) -> str:
     """Format canonical or legacy role string into clear UI display name."""
     if not role:
         return "Candidate"
+    if role.strip().lower() == PlatformRole.HR:
+        return "HR"
     norm = normalize_role(role)
     if norm == PlatformRole.SUPER_ADMIN:
         return "Super Admin"

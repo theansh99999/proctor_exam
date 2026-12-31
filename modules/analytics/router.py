@@ -226,7 +226,7 @@ def export_candidate_performance_csv(
             detail="Students cannot download another candidate's performance report"
         )
     # If not student, must be examiner or admin
-    if current_user.role not in ["student", "teacher", "examiner", "admin", "super_admin"]:
+    if current_user.role not in ["student", "teacher", "examiner", "hr", "admin", "super_admin"]:
         raise HTTPException(status_code=403, detail="Not authorized")
 
     csv_content = AnalyticsService.generate_candidate_performance_csv(
