@@ -2063,3 +2063,22 @@ appear in both places.
 Open for Ansh: with the attempt hidden, the dashboard reads "Exams Attempted 0"
 right after submitting. Counting pending attempts as attempted (while still
 hiding the score) may read better; that is a product call, not a bug.
+
+## Cycle 49 - the live snapshot sync only reads what changed
+
+- **C49-1 (S2, fixed) live-status re-synced every candidate on every poll.**
+  After cycle 44 removed the per-row queries, the remaining 1.5 s at 10,000
+  candidates was the sync itself: it loaded all 10,000 core sessions and all
+  10,000 snapshot rows on each call. It now asks the database which snapshots
+  are missing or out of date (one outer join with a null-safe comparison) and
+  reads only those. Measured: first poll 1,539 ms (populating the snapshot),
+  every later poll **20 ms**. A changed session is still picked up - one core
+  session flipped to "submitted" came through as exactly one row, 166 ms.
+- The first version of that comparison marked every row stale for ever, because
+  a core null (question index, proctoring status) differs from the snapshot's
+  own defaults. A null on the core row now means "no change", which is what the
+  upsert does. Caught by measuring rather than by reading the code.
+
+Tests: `testing/test_phase49_proctoring_delta_sync.py`, 4 tests - the first sync
+creates every snapshot, a second sync touches nothing, a changed session comes
+through as exactly one row, and nulls on the core row do not keep rows stale.

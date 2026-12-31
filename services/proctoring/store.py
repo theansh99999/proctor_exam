@@ -17,6 +17,7 @@ inside the monolith (shared session) or as its own process (its own session).
 import logging
 from typing import Any, Dict, List, Optional
 
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 import models
@@ -106,16 +107,69 @@ def sync_sessions_from_core(db: Session, exam_id: int) -> List[ProctoringSession
     the candidate engine starts publishing its own session events. It only
     reads; the rows it produces belong to the service.
     """
-    core_sessions = db.query(models.ExamSession).filter(models.ExamSession.exam_id == exam_id).all()
-    if not core_sessions:
+    # Only the candidates whose snapshot is missing or out of date are read.
+    # Syncing every row on every poll cost 1.5 s at 10,000 candidates; after the
+    # first sync this query usually returns nothing at all.
+    core = models.ExamSession
+    snap = ProctoringSession
+    stale = (
+        db.query(core)
+        .outerjoin(
+            snap,
+            (snap.exam_id == core.exam_id)
+            & (snap.student_id == core.student_id)
+            & (snap.attempt_number == func.coalesce(core.attempt_number, 1)),
+        )
+        .filter(
+            core.exam_id == exam_id,
+            # A null on the core row never overwrites the snapshot (that is what
+            # the upsert does), so a null is not a difference. Comparing the raw
+            # columns instead marked every row stale for ever, because the
+            # snapshot's defaults (question index 1, status "normal") differ from
+            # a core null.
+            or_(
+                snap.id.is_(None),
+                and_(core.id.is_not(None), snap.exam_session_id.is_distinct_from(core.id)),
+                and_(core.status.is_not(None), snap.status.is_distinct_from(core.status)),
+                and_(
+                    core.submitted_at.is_not(None),
+                    snap.submitted_at.is_distinct_from(core.submitted_at),
+                ),
+                and_(core.started_at.is_not(None), snap.started_at.is_distinct_from(core.started_at)),
+                and_(
+                    core.overall_deadline.is_not(None),
+                    snap.overall_deadline.is_distinct_from(core.overall_deadline),
+                ),
+                and_(
+                    core.current_question_index.is_not(None),
+                    snap.current_question_index.is_distinct_from(core.current_question_index),
+                ),
+                and_(core.integrity_score.is_not(None), snap.integrity_score.is_distinct_from(core.integrity_score)),
+                and_(core.risk_level.is_not(None), snap.risk_level.is_distinct_from(core.risk_level)),
+                and_(
+                    core.proctoring_status.is_not(None),
+                    snap.proctoring_status.is_distinct_from(core.proctoring_status),
+                ),
+            ),
+        )
+        .all()
+    )
+
+    if not stale:
         return []
+
+    core_sessions = stale
 
     # One read of the existing snapshots instead of a SELECT per candidate, and
     # one commit instead of a flush per row: at 10,000 candidates the per-row
     # version made the live-status call take 13 seconds.
+    stale_keys = {(row.student_id, row.attempt_number or 1) for row in core_sessions}
     existing = {
         (row.student_id, row.attempt_number or 1): row
-        for row in db.query(ProctoringSession).filter(ProctoringSession.exam_id == exam_id).all()
+        for row in db.query(ProctoringSession)
+        .filter(ProctoringSession.exam_id == exam_id)
+        .all()
+        if (row.student_id, row.attempt_number or 1) in stale_keys
     }
 
     now = utc_now()
