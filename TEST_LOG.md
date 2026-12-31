@@ -1484,3 +1484,12 @@ paths a person actually hits.
 Tests: `testing/test_phase37_user_facing_errors.py`, 4 tests - malformed id on a
 page (page, no internals), malformed id on an API route (JSON 422), unknown page,
 unknown API route. `test_phase24_error_pages` re-run green.
+
+## Cycle 38 - full suite re-run after the cleanup
+
+The cleanup touched 29 files, so the whole suite was run module by module on the
+final tree: **53 of 53 modules green, 0 failures.** `test_postgres_staging` needs
+a live PostgreSQL with a database named `exam_proctor_staging` (it derives the
+name from `DATABASE_URL` unless `STAGING_DATABASE_URL` is set); with that
+database present all 18 of its tests pass. Without one it errors on connection,
+which is what it looked like in the first pass - environment, not a regression.
