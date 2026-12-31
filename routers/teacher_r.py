@@ -88,11 +88,13 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
 
     if group_ids:
 
+        # GroupMember.email falls back to the student relationship, which would
+        # be one query per member; the column is enough here.
         members = db.query(models.GroupMember).filter(models.GroupMember.group_id.in_(group_ids)).all()
 
         for m in members:
 
-            unique_students.add(m.email or m.student_email)
+            unique_students.add(m.student_email or m.email)
 
     total_students = len(unique_students)
 
@@ -134,7 +136,15 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
 
     exam_ids = [e.id for e in exams]
 
-    submissions = db.query(models.Submission).filter(models.Submission.exam_id.in_(exam_ids)).all() if exam_ids else []
+    # Candidates come along in the same query: the insight section reads
+    # submission.student for every row.
+    submissions = (
+        db.query(models.Submission)
+        .options(joinedload(models.Submission.student))
+        .filter(models.Submission.exam_id.in_(exam_ids))
+        .all()
+        if exam_ids else []
+    )
 
     total_percentage = sum((s.score / exam_max_map[s.exam_id] * 100) for s in submissions)
 

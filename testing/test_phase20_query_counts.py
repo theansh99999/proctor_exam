@@ -105,6 +105,29 @@ class TestQueryCounts(unittest.TestCase):
         self.assertLessEqual(large.count, small.count + 6,
                              f"query count grew from {small.count} to {large.count}")
 
+    def test_dashboard_query_count_does_not_grow_with_exams_or_members(self):
+        self._add_students(5)
+        with QueryCounter() as small:
+            response = self.client.get("/teacher/dashboard",
+                                       headers={"Authorization": f"Bearer {self.token}"})
+        self.assertEqual(response.status_code, 200, response.text[:200])
+
+        self._add_students(25)
+        for i in range(8):
+            exam = models.Exam(title=f"Extra Exam {i}", group_id=self.group.id, creator_id=self.teacher.id,
+                               organization_id=self.org.id, start_time=self.now, end_time=self.now,
+                               passing_marks=5.0, default_marks=2.0, duration_minutes=60)
+            self.db.add(exam)
+        self.db.commit()
+
+        with QueryCounter() as large:
+            response = self.client.get("/teacher/dashboard",
+                                       headers={"Authorization": f"Bearer {self.token}"})
+        self.assertEqual(response.status_code, 200, response.text[:200])
+
+        self.assertLessEqual(large.count, small.count + 6,
+                             f"query count grew from {small.count} to {large.count}")
+
 
 if __name__ == "__main__":
     unittest.main()
