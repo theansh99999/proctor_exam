@@ -338,6 +338,58 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 10 - capacity with gunicorn and 4 uvicorn workers
+
+Conditions: gunicorn 27.0.1, `-k uvicorn.workers.UvicornWorker -w 4`, PostgreSQL
+14 local, 200 students, 5 exams, 100 pre-existing submissions, rate limiter off,
+DB pool 10 + 5 overflow per worker, **1 vCPU** (`nproc` = 1), load generator on
+the same box. Each client loops the same four calls: one write
+(`POST /student/api/cheat_flag`) and three reads (exam page, teacher dashboard,
+proctoring live status). 8-10 s per level.
+
+| Concurrency | Throughput | p50 | p95 | p99 |
+|---|---|---|---|---|
+| 10 | 45 rps | 84 ms | 930 ms | 1.5 s |
+| 25 | 35-48 rps | 278-443 ms | 1.7-2.0 s | 2.7-3.0 s |
+| 50 | 39 rps | 986 ms | 2.9 s | 4.5 s |
+| 100 | 32 rps | 2.1 s | 6.8 s | 9.7 s |
+| 200 | 14 rps | 3.8 s | 7.6 s | 10.8 s |
+
+Per endpoint at 25 concurrent: cheat-flag ingest p50 289 ms, exam page 313 ms,
+teacher dashboard 567 ms, live status 363 ms. The teacher dashboard is the
+slowest call at every level (p95 2.8 s at 25, 3.6 s at 50, 6.2 s at 100).
+
+**First bottleneck: the single CPU core.** Throughput peaks at the lowest
+concurrency and falls as clients are added, while p95 grows roughly linearly:
+the box is CPU-saturated, so extra workers and extra connections only queue.
+Second bottleneck behind it is the teacher dashboard render (template + queries
+per request), then the per-worker DB pool once concurrency passes 50.
+
+**The 4-worker comparison cannot be made on this hardware.** A 1-worker gunicorn
+control on the same harness produced 8.3 rps at 25 concurrent and 3.2 rps at
+100, with p95 around 30 s (head-of-line blocking on a single event loop), while
+an earlier direct-uvicorn single-worker run on the same workload measured 62 rps
+at 25. Those two single-worker results cannot both describe the same system, so
+neither the ratio nor the absolute difference between 1 and 4 workers is
+reported here as a capacity finding. What is solid is the 4-worker curve above
+and the fact that it is CPU-bound.
+
+**Concurrent-exam estimate, clearly labelled.** With this mix, one active
+candidate who autosaves and polls a timer twice a second costs about 8 of these
+requests per second; 35-45 rps therefore supports roughly **4-6 candidates** at
+that rate, and roughly **130 candidates** at the gentler rate of one request
+every 15 seconds. Total users who could be signed in is not bounded by this
+measurement at all (idle sessions cost nothing); it bounds candidates actively
+answering at the same moment. Both figures are estimates from a single-core box
+and need a 4-8 core host to become real numbers.
+
+One unexplained `500` appeared in the first 25-concurrency run and did not
+reproduce in three later runs; server logs from that run were discarded, so it
+is logged here rather than diagnosed. Server logs are now captured for every
+run.
+
+---
+
 ## Capacity measurements
 
 Conditions: local PostgreSQL 14, one uvicorn worker, 200 students, 5 exams, 100
