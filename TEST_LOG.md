@@ -1648,3 +1648,26 @@ maintenance page does not either.
   every candidate with no paging - 1.9 MB on one screen, and it grows linearly.
   Logged as a decision (paginate or virtualise) rather than changed here: it is a
   UI change, not a defect.
+
+## Cycle 39 (continued) - the exam editor and the question bank
+
+Driven in a real browser as a teacher, not just loaded.
+
+- **The exam editor works end to end.** Opened `/teacher/exam-editor`, typed a
+  title, set the duration, filled one question with two options and the correct
+  answer, pressed Create Exam: the page posted to `/teacher/api/create_exam`,
+  redirected to the dashboard, and the database holds the exam (45 minutes) with
+  its question and both options. No page errors, no console errors, and the
+  default question card and option radios are rendered on load.
+- **Per-question marks left blank is safe.** The editor sends `marks: null` for a
+  question whose mark field the teacher never touched, and the question is stored
+  with `marks` NULL. Evaluation, the totals and the reports all fall back to the
+  exam's `default_marks` (`q.marks if q.marks is not None else exam.default_marks`
+  in every scoring path), so a blank mark field does not produce a zero-mark
+  question. Verified in the code, not assumed.
+- **Question bank, assessments, announcements and notifications pages** load
+  clean: 200, no page errors, the bank shows its empty state rather than a blank
+  table when there are no bank questions yet, and notifications show the live
+  violation from this cycle's monitor test.
+- **Role boundary holds in the browser:** a teacher opening `/student/practice_list`
+  gets the branded 403 page, not a redirect loop or a traceback.
