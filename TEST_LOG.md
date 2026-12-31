@@ -1454,3 +1454,33 @@ Rendered every notification event type and read the output as a recipient would.
 Tests: `testing/test_phase36_notification_email_content.py`, 4 tests over every
 event type - escaped name and title, absolute links with a base URL, the
 documented relative fallback without one, and the catch-all branch.
+
+## Cycle 38 (continued) - admin screens and user-facing errors
+
+Real server, three roles, every admin page and the admin API, plus the error
+paths a person actually hits.
+
+- **Admin screens are sound.** `/admin/dashboard`, `/admin/users`,
+  `/admin/organizations`, `/admin/audit-logs`, `/admin/activity`,
+  `/admin/settings/platform`, `/admin/settings/org` all return 200 with no
+  unrendered template syntax and no visible `None`; the five admin API endpoints
+  answer 200 with sane JSON (empty lists where there is no data yet, not nulls);
+  a teacher gets the branded 403 page on the admin pages rather than a redirect
+  loop or a stack trace. (`/admin/config` and `/admin/analytics` are 404 because
+  they are not routes - the links in the UI point at `/admin/settings/platform`
+  and `/admin/settings/org`, which do exist.)
+- **C38-6 (S3, fixed) a malformed id answered a browser with pydantic internals.**
+  `/teacher/exam/abc/export/csv` returned 422 JSON:
+  `{"detail":[{"type":"int_parsing","loc":["path","exam_id"],"input":"abc"}]}` - a
+  document type the browser renders as text, containing internals a user cannot
+  act on. Page routes now render the branded error page with "That address is not
+  valid. Check the link and try again." (400); API routes keep the JSON shape
+  clients parse, decided by the same `_wants_json` rule the 403/404/500 handlers
+  already use.
+- **Already good, verified:** unknown page -> branded 404 HTML, unknown API route
+  -> 404 JSON, another organization's assessment -> branded 403 page, missing
+  assessment -> 403 page (not a 500), and the 500 handler still logs a request id.
+
+Tests: `testing/test_phase37_user_facing_errors.py`, 4 tests - malformed id on a
+page (page, no internals), malformed id on an API route (JSON 422), unknown page,
+unknown API route. `test_phase24_error_pages` re-run green.

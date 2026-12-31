@@ -203,6 +203,32 @@ async def branded_http_exception_handler(request: Request, exc: StarletteHTTPExc
     )
 
 
+from fastapi.exceptions import RequestValidationError
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """A bad value in a URL or form shows a page, not pydantic's internals.
+
+    API clients keep the JSON body FastAPI produces. A browser that reached a
+    page route with a malformed id used to get
+    {"detail":[{"type":"int_parsing","loc":["path","exam_id"], ...}]} - internals
+    a user cannot act on, in a document type their browser renders as text.
+    """
+    if _wants_json(request):
+        return JSONResponse(status_code=422, content={"detail": exc.errors()})
+    logger.info("[%s] Validation error on %s %s: %s",
+                (getattr(request.state, "request_id", None) or "no-request-id")[:8],
+                request.method, request.url.path, exc.errors()[:1])
+    return templates.TemplateResponse(
+        request=request,
+        name="errors/404.html",
+        context={"user": None, "detail": "That address is not valid. Check the link and try again.",
+                 "status_code": 400},
+        status_code=400,
+    )
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
     request_id = getattr(request.state, "request_id", None)
