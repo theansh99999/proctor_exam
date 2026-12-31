@@ -1896,3 +1896,46 @@ with the other org's ids.
 Tests: `testing/test_phase44_tenancy_sweep.py`, 5 tests - the four leaks are
 refused and the same-org call still works. Suites re-run green: proctoring service
 (16), proctoring detection (5), tenant isolation, role scoping (7).
+
+## Cycle 44 - long-run data (10,000 submissions, 100,000 flags)
+
+Seeded one exam with 10,000 submitted attempts, 10,000 submissions, 100,000
+cheat flags and 10,000 exam sessions on Postgres, then timed the fixed pages
+against a real uvicorn process. One CPU core here, so every number below is a
+floor, not production capacity.
+
+| page | before | after |
+| --- | --- | --- |
+| CSV export | 22,513 ms | **385 ms** |
+| live-status API | 12,809 ms | **2,585 ms** |
+| submissions page | 1,659 ms / 61.5 MB | 2,157 ms / 61.5 MB |
+| teacher dashboard | 2,735 ms / 21.8 MB | 2,898 ms / 21.8 MB |
+| live monitor | 3,324 ms / 4.9 MB | 3,669 ms / 4.9 MB |
+| group page | 243 ms / 1.9 MB | 244 ms / 1.9 MB |
+| assessments page | 278 ms | 244 ms |
+
+- **C44-1 (S2, fixed) CSV export was N+1 twice over.** `export_csv` counted
+  `CheatFlag` per submission and lazy-loaded `User` per submission: 20,000
+  statements for one click, 22.5 s. Now one grouped count, one student map, one
+  joined load - 385 ms, same 0.60 MB body, same counts in the file.
+- **C44-2 (S2, fixed) live-status synced its snapshot one row at a time.**
+  `sync_sessions_from_core` ran a SELECT plus a flush per core session and then
+  `db.refresh` per row, so every monitor poll cost 20,000+ statements. Now one
+  read of the existing snapshots, one pass, one commit: 12,809 -> 2,585 ms for
+  the same 10,000 candidates. The remaining 2.5 s is serialising 10,000
+  candidates into a 4.12 MB JSON body.
+
+Tests: `testing/test_phase45_scale_queries.py`, 4 tests - statement counts for
+both endpoints stay flat as the cohort grows from 2 to 10 candidates (a per-row
+query now fails the suite), the exported warning counts are still correct, and a
+repeated live-status call does not duplicate snapshot rows. Suites re-run green:
+proctoring (29), proctoring service/detection, results export, submissions,
+teacher ownership (39).
+
+Still open for Ansh, unchanged and now measured:
+- The submissions page sends **61.5 MB** at 10,000 candidates because it renders
+  every row and the per-question analysis together; it needs paging or
+  server-side filtering. Load time is acceptable (2.2 s) but the body is not.
+- The teacher dashboard sends **21.8 MB** at the same size, same cause.
+- live-status sends all 10,000 candidates with no paging. It has an `event_limit`
+  for events but none for candidates.

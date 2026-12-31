@@ -107,12 +107,51 @@ def sync_sessions_from_core(db: Session, exam_id: int) -> List[ProctoringSession
     reads; the rows it produces belong to the service.
     """
     core_sessions = db.query(models.ExamSession).filter(models.ExamSession.exam_id == exam_id).all()
+    if not core_sessions:
+        return []
+
+    # One read of the existing snapshots instead of a SELECT per candidate, and
+    # one commit instead of a flush per row: at 10,000 candidates the per-row
+    # version made the live-status call take 13 seconds.
+    existing = {
+        (row.student_id, row.attempt_number or 1): row
+        for row in db.query(ProctoringSession).filter(ProctoringSession.exam_id == exam_id).all()
+    }
+
+    now = utc_now()
     rows: List[ProctoringSession] = []
     for core_session in core_sessions:
-        rows.append(apply_core_session(db, core_session, commit=False))
+        attempt = core_session.attempt_number or 1
+        key = (core_session.student_id, attempt)
+        row = existing.get(key)
+        if row is None:
+            row = ProctoringSession(
+                exam_id=exam_id,
+                student_id=core_session.student_id,
+                attempt_number=attempt,
+                created_at=now,
+                updated_at=now,
+                event_count=0,
+                valid_event_count=0,
+            )
+            db.add(row)
+            existing[key] = row
+        for name, value in (
+            ("exam_session_id", core_session.id),
+            ("status", core_session.status),
+            ("started_at", core_session.started_at),
+            ("overall_deadline", core_session.overall_deadline),
+            ("submitted_at", getattr(core_session, "submitted_at", None)),
+            ("current_question_index", core_session.current_question_index),
+            ("integrity_score", core_session.integrity_score),
+            ("risk_level", core_session.risk_level),
+            ("proctoring_status", core_session.proctoring_status),
+        ):
+            if value is not None and hasattr(row, name):
+                setattr(row, name, value)
+        row.updated_at = now
+        rows.append(row)
     db.commit()
-    for row in rows:
-        db.refresh(row)
     return rows
 
 

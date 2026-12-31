@@ -2348,7 +2348,22 @@ def export_csv(exam_id: int, db: Session = Depends(database.get_db), current_use
 
 
 
-    submissions = db.query(models.Submission).filter(models.Submission.exam_id == exam_id).all()
+    # One query for the rows, one grouped query for the warning counts, one for
+    # the candidates: at 10,000 submissions the per-row queries made this
+    # export take 22 seconds.
+    submissions = (
+        db.query(models.Submission)
+        .options(joinedload(models.Submission.student))
+        .filter(models.Submission.exam_id == exam_id)
+        .all()
+    )
+
+    flag_counts = dict(
+        db.query(models.CheatFlag.student_id, func.count(models.CheatFlag.id))
+        .filter(models.CheatFlag.exam_id == exam_id)
+        .group_by(models.CheatFlag.student_id)
+        .all()
+    )
 
 
 
@@ -2362,10 +2377,11 @@ def export_csv(exam_id: int, db: Session = Depends(database.get_db), current_use
 
     for sub in submissions:
 
-        flag_count = db.query(models.CheatFlag).filter(models.CheatFlag.exam_id == exam_id, models.CheatFlag.student_id == sub.student_id).count()
+        flag_count = flag_counts.get(sub.student_id, 0)
 
         submitted = sub.submitted_at.strftime('%Y-%m-%d %H:%M UTC') if sub.submitted_at else "not submitted"
-        writer.writerow([sub.student_id, csv_cell(sub.student.name), csv_cell(sub.student.email), round(sub.score, 2), submitted, flag_count])
+        student = sub.student
+        writer.writerow([sub.student_id, csv_cell(student.name if student else ""), csv_cell(student.email if student else ""), round(sub.score, 2), submitted, flag_count])
 
 
 
