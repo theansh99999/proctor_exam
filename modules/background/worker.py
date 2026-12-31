@@ -81,15 +81,40 @@ class BackgroundWorker:
         return retried_count
 
     def process_expired_session_finalization(self, db) -> int:
-        """Find active sessions that exceeded overall deadline and finalize them."""
+        """Finalize attempts that ran out of time.
+
+        Two ways an attempt runs out: its own overall deadline passes, or the
+        exam's window closes. The second used to be missed entirely - a session
+        with no deadline, or one whose deadline sat beyond the exam end, stayed
+        `in_progress` for ever, so the examiner saw an attempt that never
+        finished and the candidate never got a result.
+        """
         finalized_count = 0
         now = utc_now()
         try:
-            expired_sessions = db.query(models.ExamSession).filter(
+            by_deadline = db.query(models.ExamSession).filter(
                 models.ExamSession.status == "in_progress",
                 models.ExamSession.overall_deadline.isnot(None),
                 models.ExamSession.overall_deadline < now
             ).limit(20).all()
+
+            ended_exam_ids = [
+                row[0] for row in db.query(models.Exam.id).filter(models.Exam.end_time < now).all()
+            ]
+            by_exam_end = []
+            if ended_exam_ids:
+                by_exam_end = db.query(models.ExamSession).filter(
+                    models.ExamSession.status == "in_progress",
+                    models.ExamSession.exam_id.in_(ended_exam_ids),
+                ).limit(20).all()
+
+            seen = set()
+            expired_sessions = []
+            for sess in list(by_deadline) + list(by_exam_end):
+                if sess.id in seen:
+                    continue
+                seen.add(sess.id)
+                expired_sessions.append(sess)
 
             for sess in expired_sessions:
                 exam = db.query(models.Exam).filter_by(id=sess.exam_id).first()

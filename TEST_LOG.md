@@ -430,6 +430,33 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 29 - auto-submit and auto-finalization
+
+Method: three exams built around the boundaries on PostgreSQL, each with one
+`in_progress` session, then the worker's finalization pass run for real.
+
+| Case | Before the fix | After |
+|---|---|---|
+| Own deadline passed, exam still open | finalized | finalized |
+| Exam ended, session has **no** deadline | **never finalized** | finalized |
+| Exam ended, deadline set beyond the exam end | **never finalized** | finalized |
+
+- **C29-1 (S2, fixed) An attempt was only ever finalized by its own deadline.**
+  The worker looked exclusively at `overall_deadline`, so a session without one -
+  or one whose deadline sat beyond the exam's end - stayed `in_progress` for ever
+  once the exam closed. The examiner saw an attempt that never finished, no
+  submission and no result existed, and the candidate never got a report. The
+  worker now also finalizes any in-progress session whose exam has ended, de-duped
+  against the deadline query. `testing/test_phase32_auto_finalization.py` covers
+  all three paths plus "an open exam is left alone" and "running twice does not
+  duplicate the submission or the result".
+- What people see afterwards, checked over HTTP on the same database: the
+  teacher's submissions page returns 200 and lists the auto-submitted candidate,
+  and the candidate's report renders (200). The candidate dashboard still lists
+  the ended exam, which is the past-assessments list rather than an invitation.
+
+---
+
 ## Cycle 28 - exam-assignment notifications, with idempotency
 
 C27-1 is now implemented rather than left as a decision: a candidate missing
