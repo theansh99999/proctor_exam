@@ -624,6 +624,30 @@ def test_urgent_notification_within_5_minutes():
 
 
 
+# ── unittest entry points ────────────────────────────────────────────────────
+# These flows were written as bare pytest-style functions, so
+# `python -m unittest discover` (what CI runs) collected none of them. The
+# class below calls each flow so the suite actually executes them.
+import unittest as _unittest
+
+
+class TestNotificationFlows(_unittest.TestCase):
+    def test_01_notification_api(self):
+        test_notification_api()
+
+    def test_02_upcoming_exam_notification(self):
+        test_upcoming_exam_notification()
+
+    def test_03_active_exam_notification(self):
+        test_active_exam_notification()
+
+    def test_04_submitted_exam_no_notification(self):
+        test_submitted_exam_no_notification()
+
+    def test_05_urgent_notification_within_5_minutes(self):
+        test_urgent_notification_within_5_minutes()
+
+
 def run_all_notification_tests():
 
     """Run all notification tests"""

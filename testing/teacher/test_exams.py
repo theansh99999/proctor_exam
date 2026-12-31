@@ -185,3 +185,17 @@ def get_teacher_exam_tests():
         ("View Exam Settings", test_teacher_view_exam_settings)
 
     ]
+
+# ── unittest entry points ────────────────────────────────────────────────────
+# Written as bare pytest-style functions, so `unittest discover` (what CI
+# runs) collected none of them. This class executes each flow.
+import unittest as _unittest
+
+
+class TestTeacherExamFlows(_unittest.TestCase):
+    def test_01_teacher_create_exam(self):
+        test_teacher_create_exam()
+
+    def test_02_teacher_view_exam_settings(self):
+        test_teacher_view_exam_settings()
+

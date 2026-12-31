@@ -237,3 +237,20 @@ def get_student_exam_tests():
         ("Practice List", test_student_practice_list)
 
     ]
+
+# ── unittest entry points ────────────────────────────────────────────────────
+# Written as bare pytest-style functions, so `unittest discover` (what CI
+# runs) collected none of them. This class executes each flow.
+import unittest as _unittest
+
+
+class TestStudentExamFlows(_unittest.TestCase):
+    def test_01_student_take_exam_page_loads(self):
+        test_student_take_exam_page_loads()
+
+    def test_02_student_submit_exam(self):
+        test_student_submit_exam()
+
+    def test_03_student_practice_list(self):
+        test_student_practice_list()
+

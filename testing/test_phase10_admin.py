@@ -1136,7 +1136,9 @@ valid2@alpha.edu,Valid Candidate Two,candidate,Secret123!
 
         self.assertEqual(res_exam.status_code, 403)
 
-        self.assertIn("suspended or inactive", res_exam.json()["detail"])
+        # A page route answers with the branded 403 page, which carries the
+        # detail text; only /api routes answer with JSON.
+        self.assertIn("suspended or inactive", res_exam.text)
 
 
 

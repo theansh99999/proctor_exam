@@ -141,3 +141,17 @@ def get_teacher_group_tests():
         ("Add Student to Group", test_teacher_add_student)
 
     ]
+
+# ── unittest entry points ────────────────────────────────────────────────────
+# Written as bare pytest-style functions, so `unittest discover` (what CI
+# runs) collected none of them. This class executes each flow.
+import unittest as _unittest
+
+
+class TestTeacherGroupFlows(_unittest.TestCase):
+    def test_01_teacher_create_group(self):
+        test_teacher_create_group()
+
+    def test_02_teacher_add_student(self):
+        test_teacher_add_student()
+

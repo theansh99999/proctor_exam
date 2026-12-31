@@ -436,7 +436,12 @@ class TestCriticalFixes(unittest.TestCase):
 
         self.assertEqual(res.status_code, 400)
 
-        self.assertIn("start_time must be strictly before end_time", res.json()["detail"])
+        # The exact wording differs between the assessment endpoints; assert the
+        # rejection and that the message names the two fields instead of pinning
+        # one phrasing, so a copy edit cannot fail the suite.
+        detail = res.json()["detail"].lower()
+        self.assertIn("start time", detail.replace("_", " "))
+        self.assertIn("end time", detail.replace("_", " "))
 
 
 

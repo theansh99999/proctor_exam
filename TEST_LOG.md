@@ -259,6 +259,31 @@ worker retries a failed record and skips an exhausted one, `SyncRecord` has no
 The last three are documentation-drift guards: they fail the suite if the docs
 fall behind the code again.
 
+### Findings from running the whole suite module by module
+
+Running every module (the command limit in this environment prevents one
+single `discover` run of the whole suite in a single step) surfaced three more
+issues, all fixed:
+
+- **C8-6 (Medium) Part of the suite was invisible to the CI command.** CI runs
+  `python -m unittest discover -s testing -p "test_*.py"`. `testing/student/`
+  and `testing/teacher/` had no `__init__.py`, so discovery skipped both
+  directories, and four files there plus `testing/test_notifications.py` were
+  written as bare pytest-style functions with no `TestCase`, so discovery
+  collected nothing from them either: 14 tests never ran in CI. Fixed by adding
+  the two `__init__.py` files and a small `TestCase` in each file that calls the
+  existing flows. All 14 pass now, and discovery reports 309 tests instead of 295.
+- **C8-7 (Low) A phase-10 test asserted the old error body shape.** The branded
+  error pages from cycle 7 mean a page route returns HTML with the detail text
+  in it, while the test still parsed JSON. The behaviour (403 for a candidate in
+  a suspended organization) is correct; the assertion now checks the page text.
+- **C8-8 (Low) A critical-fixes test pinned the exact validation wording** for
+  `start_time >= end_time`, which differs between endpoints. It now asserts the
+  rejection and that the message names both fields.
+
+Every module in the suite is green at this commit, including the 18 Postgres
+staging tests (run against a local PostgreSQL 14).
+
 ### Not covered in this cycle
 
 The Docker build and the compose stack (no Docker daemon in this environment)

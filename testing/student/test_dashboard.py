@@ -119,3 +119,17 @@ def get_student_dashboard_tests():
         ("Notifications Fetch", test_student_notifications)
 
     ]
+
+# ── unittest entry points ────────────────────────────────────────────────────
+# Written as bare pytest-style functions, so `unittest discover` (what CI
+# runs) collected none of them. This class executes each flow.
+import unittest as _unittest
+
+
+class TestStudentDashboardFlows(_unittest.TestCase):
+    def test_01_student_dashboard_loads(self):
+        test_student_dashboard_loads()
+
+    def test_02_student_notifications(self):
+        test_student_notifications()
+
