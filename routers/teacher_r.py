@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Request, Depends, Form, File, UploadFile, BackgroundTasks, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 from typing import Optional
 import models, database, auth, email_service
@@ -55,11 +56,19 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
 
 
 
-    # Pre-calculate student counts for each group
+    # Pre-calculate student counts for each group in one grouped query instead
+    # of one count per group.
+
+    member_counts = dict(
+        db.query(models.GroupMember.group_id, func.count(models.GroupMember.id))
+        .filter(models.GroupMember.group_id.in_([g.id for g in groups] or [0]))
+        .group_by(models.GroupMember.group_id)
+        .all()
+    )
 
     for g in groups:
 
-        g.student_count = db.query(models.GroupMember).filter(models.GroupMember.group_id == g.id).count()
+        g.student_count = member_counts.get(g.id, 0)
 
     group_ids = [g.id for g in groups]
 
@@ -137,13 +146,29 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
 
     active_exams_data = []
 
+    # Counts for the live exams in two grouped queries rather than two per exam.
+    active_exam_ids = [e.id for e in exams if to_utc(e.start_time) <= now <= to_utc(e.end_time)]
+    active_group_ids = list({e.group_id for e in exams if e.id in active_exam_ids and e.group_id})
+    active_assigned = dict(
+        db.query(models.GroupMember.group_id, func.count(models.GroupMember.id))
+        .filter(models.GroupMember.group_id.in_(active_group_ids or [0]))
+        .group_by(models.GroupMember.group_id)
+        .all()
+    )
+    active_violations = dict(
+        db.query(models.CheatFlag.exam_id, func.count(models.CheatFlag.id))
+        .filter(models.CheatFlag.exam_id.in_(active_exam_ids or [0]))
+        .group_by(models.CheatFlag.exam_id)
+        .all()
+    )
+
     for e in exams:
 
         if to_utc(e.start_time) <= now <= to_utc(e.end_time):
 
-            assigned_count = db.query(models.GroupMember).filter(models.GroupMember.group_id == e.group_id).count()
+            assigned_count = active_assigned.get(e.group_id, 0)
 
-            violation_count = db.query(models.CheatFlag).filter(models.CheatFlag.exam_id == e.id).count()
+            violation_count = active_violations.get(e.id, 0)
 
 
 
@@ -1593,7 +1618,14 @@ def view_submissions(exam_id: int, request: Request, db: Session = Depends(datab
 
 
 
-    submissions = db.query(models.Submission).filter(models.Submission.exam_id == exam_id).all()
+    # One query for the submissions with their candidate attached, instead of a
+    # lazy load per row on a page that can list a whole cohort.
+    submissions = (
+        db.query(models.Submission)
+        .options(joinedload(models.Submission.student))
+        .filter(models.Submission.exam_id == exam_id)
+        .all()
+    )
 
 
 
@@ -1629,13 +1661,21 @@ def view_submissions(exam_id: int, request: Request, db: Session = Depends(datab
 
 
 
+    # Violation counts for the whole page in one grouped query.
+    flag_counts = dict(
+        db.query(models.CheatFlag.student_id, func.count(models.CheatFlag.id))
+        .filter(models.CheatFlag.exam_id == exam_id)
+        .group_by(models.CheatFlag.student_id)
+        .all()
+    )
+
     for sub in submissions:
 
-        sub.student_name = sub.student.name
+        sub.student_name = sub.student.name if sub.student else "Unknown candidate"
 
-        sub.flag_count = db.query(models.CheatFlag).filter(models.CheatFlag.exam_id == exam_id, models.CheatFlag.student_id == sub.student_id).count()
+        sub.flag_count = flag_counts.get(sub.student_id, 0)
 
-        labels.append(sub.student.name)
+        labels.append(sub.student_name)
 
         pct = (sub.score / total_possible) * 100
 
