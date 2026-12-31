@@ -167,7 +167,19 @@ SUPER_ADMIN_PASSWORD="ChangeMeOnFirstLogin#2026" \
 ```
 Re-running it for an existing address is refused; use `--reset-password` to rotate the password instead.
 
-### 5. Start the Application
+### 5. Load the demo dataset (optional, for a walkthrough)
+One command builds a clean, realistic dataset: two organizations, a platform
+admin, an org admin, an HR user, two teachers, two cohorts of students, a live
+exam with six questions, a finished exam with results released, and a couple of
+proctoring flags.
+```bash
+python scripts/seed_demo.py                # refuses to touch a database that already has data
+python scripts/seed_demo.py --force        # adds a second demo tenant; never deletes anything
+```
+Every demo account uses the password `Demo@12345` (override with `--password`),
+and the script prints the addresses to sign in with.
+
+### 6. Start the Application
 ```bash
 # Start Web Server
 uvicorn main:app --host 0.0.0.0 --port 8000 --reload

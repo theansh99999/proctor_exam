@@ -414,6 +414,27 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 21 - a one-command demo dataset, and a walkthrough on it
+
+`scripts/seed_demo.py` builds what an interview demo needs in one command: two
+organizations, a platform admin, an org admin, an HR/placements user, two
+teachers, 40 students in two named cohorts, a live exam with six questions across
+the classic data-structure topics, a finished exam with 20 graded submissions and
+results released, two proctoring flags, and one audit entry so the governance
+screen is not empty. It refuses to run on a database that already has data unless
+`--force` is passed, and `--force` only adds a second tenant - it deletes nothing.
+
+Verified by walking the dataset as five people on a real server: platform admin
+(dashboard, users, organizations, audit logs, results), org admin (organizations,
+users, results), HR (dashboard, question bank), teacher (dashboard, live monitor,
+submissions of the finished exam) and a candidate (dashboard, the live exam page,
+the released report). 16 of 16 pages returned 200, the submissions page lists the
+seeded candidates, and the candidate's report renders the released result.
+
+The README now documents the script under Quick Start.
+
+---
+
 ## Cycle 20 - persona walkthroughs
 
 Judged as people doing a job, on a real server, not as routes.
