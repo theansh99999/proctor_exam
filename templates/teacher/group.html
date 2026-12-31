@@ -115,6 +115,9 @@
                 result.innerText = `Imported ${body.imported}, already in the group ${body.already_members}, failed ${body.failed}.`;
                 if (body.failed && body.errors && body.errors.length) {
                     result.innerText += ' ' + body.errors.slice(0, 3).map(e => `Row ${e.row}: ${e.reason}`).join(' ');
+                    if (body.errors.length > 3) {
+                        result.innerText += ' (and ' + (body.errors.length - 3) + ' more rows failed; the first three are shown here)';
+                    }
                 }
                 if (body.imported > 0) {
                     window.setTimeout(() => window.location.reload(), 1200);

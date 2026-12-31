@@ -1335,6 +1335,37 @@ def add_member(group_id: int, student_email: str = Form(...), db: Session = Depe
 
 
 
+def _decode_upload(raw: bytes) -> str:
+    """
+    Decode a CSV the way a teacher's spreadsheet saved it.
+
+    Excel's "CSV UTF-8" starts with a BOM, and its plain CSV on a Windows locale
+    is cp1252. Decoding those as UTF-8 with errors ignored silently dropped
+    accented letters ("Jose Munoz" arrived without them), so try the encodings in
+    order and only fall back to replacement as a last resort.
+    """
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+def _sniff_delimiter(content: str) -> str:
+    """Comma unless the header row is clearly delimited by something else."""
+    import csv as _csv
+
+    lines = content.splitlines()
+    first_line = lines[0] if lines else ""
+    try:
+        return _csv.Sniffer().sniff(first_line, delimiters=",;\t|").delimiter
+    except Exception:
+        counts = {d: first_line.count(d) for d in (",", ";", "\t", "|")}
+        best = max(counts, key=counts.get)
+        return best if counts[best] else ","
+
+
 @router.post("/api/group/{group_id}/bulk_import")
 
 async def bulk_import_students(
@@ -1360,15 +1391,27 @@ async def bulk_import_students(
     content = (csv_text or "").strip()
     if not content and file is not None:
         raw = await file.read()
-        content = raw.decode("utf-8", errors="ignore").strip()
+        content = _decode_upload(raw).strip()
     if not content:
         raise HTTPException(status_code=400, detail="Paste CSV rows or choose a CSV file.")
 
     import csv as _csv
     import io as _io
 
-    reader = _csv.DictReader(_io.StringIO(content))
-    if not reader.fieldnames or "email" not in [f.strip().lower() for f in reader.fieldnames]:
+    # Excel writes a comma or, on many Windows locales, a semicolon; the teacher
+    # should not have to know which.
+    delimiter = _sniff_delimiter(content)
+    reader = _csv.DictReader(_io.StringIO(content), delimiter=delimiter)
+    headers = [f.strip().lower() for f in (reader.fieldnames or [])]
+    if not reader.fieldnames or "email" not in headers:
+        if len(reader.fieldnames or []) == 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "The first row must be a header row including 'email'. This file looks like a "
+                    "single column - check that it is comma separated (or semicolon separated)."
+                ),
+            )
         raise HTTPException(status_code=400, detail="The first row must be a header row including 'email'.")
 
     imported = 0

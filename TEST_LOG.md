@@ -1571,3 +1571,35 @@ Tests: `testing/test_phase39_attempt_integrity.py`, 2 tests - the flag query is
 attempt-scoped, and a new attempt is not scored from the previous one. Suites
 re-run green: proctoring (12), proctoring detection (5), proctoring service (16),
 websocket split (12).
+
+## Cycle 39 (continued) - bulk import with the CSV a teacher actually has
+
+Uploaded nine files a teacher could plausibly produce, against a real server, and
+read what came back.
+
+- **C39-4 (S2, fixed) Excel's own UTF-8 CSV was rejected.** "CSV UTF-8" (the
+  format Excel offers first, and the only one that keeps accents) starts with a
+  byte-order mark. The header check saw `\ufeffemail`, decided the file had no
+  email column, and answered "The first row must be a header row including
+  'email'." - for a perfectly good file. Measured: 400. Now 200, row imported.
+- **C39-5 (S2, fixed) accented names were silently corrupted.** The upload was
+  decoded as UTF-8 with `errors="ignore"`, so a cp1252 file - what Excel writes on
+  a Windows locale - arrived with the accents deleted: "José Muñoz" was stored as
+  "Jos Muoz", no error, no warning. Now decoded as utf-8-sig, then cp1252, and
+  only as a last resort with replacement. Measured after the fix: the name is
+  stored exactly as written.
+- **C39-6 (S3, fixed) semicolon-delimited files failed with a misleading error.**
+  Excel on many Windows locales writes `email;name`, which arrived as one column
+  and hit the same header error. The delimiter is now sniffed (comma, semicolon,
+  tab or pipe), and when a file really is one column the message says so instead
+  of repeating the header rule.
+- **Already good, verified:** per-row errors carry the row number and a reason
+  ("Invalid or missing email address.", "That email belongs to a non-student
+  account."); duplicates inside one file count as already-members rather than
+  failures; quoted commas survive; CRLF from Excel works; an empty file gets a
+  clear 400. The page shows the counts and the first three row errors, and now
+  says how many more failed instead of stopping silently.
+
+Tests: `testing/test_phase40_bulk_import_csv.py`, 6 tests - BOM, cp1252 accents,
+semicolon, single-column file, missing email header, and row-level reporting.
+`test_phase18_teacher_bulk_import` re-run green.
