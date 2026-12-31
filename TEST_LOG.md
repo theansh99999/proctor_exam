@@ -430,6 +430,31 @@ detection paths that need hardware.
 
 ---
 
+## Cycle 27 - notifications end to end (partial)
+
+Method: real server on PostgreSQL with one teacher and three candidates in a
+group, counting `notifications` rows before and after each action.
+
+| Action | In-app notifications created |
+|---|---|
+| Teacher creates an exam for the group | **0** |
+| Teacher creates a second exam | 0 |
+| Teacher posts a group announcement | **1 per candidate** (3 rows, one each) |
+| Candidate dashboard | shows the announcement and the exam |
+
+- **C27-1 (S3, needs a decision) Assigning an exam notifies nobody in the app.**
+  Creating an exam fires the assignment email through the background task, but no
+  `notifications` row is written for the candidates, so the in-app bell has
+  nothing in it for the event that matters most to a candidate. Announcements do
+  write one row per recipient, which is the pattern assignment could follow. This
+  is a product decision - adding a notification on assignment also means deciding
+  what the retry and duplicate rules are - so it is logged, not implemented.
+- Announcements are delivered per recipient and appear on the candidate
+  dashboard. Duplicate sends, the email-failure path and the retry behaviour of a
+  failed send were **not** verified in this cycle; the run ended first.
+
+---
+
 ## Cycle 26 - the last four contrast items, and an accessibility gate in CI
 
 - **C25-3 fixed.** The four remaining findings were component colours, not global
