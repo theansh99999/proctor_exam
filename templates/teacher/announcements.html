@@ -140,8 +140,8 @@
 </div>
 
 <script>
-const groupsData = {{ groups_json|safe }};
-const examsData = {{ exams_json|safe }};
+const groupsData = {{ groups_json|script_json|safe }};
+const examsData = {{ exams_json|script_json|safe }};
 
 function handleTargetTypeChange() {
     const type = document.getElementById('targetTypeSelect').value;

@@ -2123,7 +2123,7 @@ def edit_exam_settings_page(exam_id: int, request: Request, db: Session = Depend
 
         "end_time": exam.end_time.strftime('%Y-%m-%dT%H:%M') if exam.end_time else "",
 
-        "questions_json": json.dumps(questions_data),
+        "questions_json": questions_data,
 
         # Server-rendered so the proctoring panel is correct before any fetch.
         "proctoring_policy": db.query(models.ProctoringPolicy).filter_by(exam_id=exam.id).first()
@@ -2468,9 +2468,9 @@ def view_announcements_page(
 
 
 
-    groups_json = json.dumps([{"id": g.id, "name": g.name} for g in groups])
+    groups_json = [{"id": g.id, "name": g.name} for g in groups]
 
-    exams_json = json.dumps([{"id": e.id, "title": e.title} for e in exams])
+    exams_json = [{"id": e.id, "title": e.title} for e in exams]
 
 
 
