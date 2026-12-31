@@ -663,3 +663,23 @@ def run_all_submission_tests():
 if __name__ == "__main__":
 
     run_all_submission_tests()
+
+# ── unittest entry points ────────────────────────────────────────────────────
+# Bare pytest-style functions, which `unittest discover` (what CI runs) does
+# not collect. This class executes each flow.
+import unittest as _unittest
+
+
+class TestSubmissionsFlows(_unittest.TestCase):
+    def test_01_student_answer_submission(self):
+        test_student_answer_submission()
+
+    def test_02_score_calculation(self):
+        test_score_calculation()
+
+    def test_03_multiple_submissions(self):
+        test_multiple_submissions()
+
+    def test_04_submission_metadata(self):
+        test_submission_metadata()
+

@@ -639,3 +639,26 @@ def run_all_exam_tests():
 if __name__ == "__main__":
 
     run_all_exam_tests()
+
+# ── unittest entry points ────────────────────────────────────────────────────
+# Bare pytest-style functions, which `unittest discover` (what CI runs) does
+# not collect. This class executes each flow.
+import unittest as _unittest
+
+
+class TestExamsFlows(_unittest.TestCase):
+    def test_01_exam_creation(self):
+        test_exam_creation()
+
+    def test_02_add_questions(self):
+        test_add_questions()
+
+    def test_03_add_options(self):
+        test_add_options()
+
+    def test_04_exam_timing_validation(self):
+        test_exam_timing_validation()
+
+    def test_05_passing_marks_logic(self):
+        test_passing_marks_logic()
+

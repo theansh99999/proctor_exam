@@ -349,3 +349,23 @@ def run_all_group_tests():
 if __name__ == "__main__":
 
     run_all_group_tests()
+
+# ── unittest entry points ────────────────────────────────────────────────────
+# Bare pytest-style functions, which `unittest discover` (what CI runs) does
+# not collect. This class executes each flow.
+import unittest as _unittest
+
+
+class TestGroupsFlows(_unittest.TestCase):
+    def test_01_group_creation(self):
+        test_group_creation()
+
+    def test_02_add_group_member(self):
+        test_add_group_member()
+
+    def test_03_group_member_removal(self):
+        test_group_member_removal()
+
+    def test_04_multiple_groups(self):
+        test_multiple_groups()
+

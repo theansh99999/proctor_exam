@@ -271,3 +271,26 @@ if __name__ == "__main__":
     for name, func in tests:
 
         print(func()[1])
+
+# ── unittest entry points ────────────────────────────────────────────────────
+# Bare pytest-style functions, which `unittest discover` (what CI runs) does
+# not collect. This class executes each flow.
+import unittest as _unittest
+
+
+class TestAuthFlows(_unittest.TestCase):
+    def test_01_auth_register(self):
+        test_auth_register()
+
+    def test_02_auth_login(self):
+        test_auth_login()
+
+    def test_03_auth_password_verification(self):
+        test_auth_password_verification()
+
+    def test_04_auth_token_creation(self):
+        test_auth_token_creation()
+
+    def test_05_auth_logout(self):
+        test_auth_logout()
+

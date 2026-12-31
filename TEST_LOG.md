@@ -1,3 +1,79 @@
+# Morning summary (last updated at the end of cycle 19)
+
+Nineteen cycles of test-and-fix on `proctoring-service-split`. 19 commits since
+this log was created, 354 tests discovered, every module green, nothing pushed to
+`main`, nothing deployed, nothing deleted.
+
+## What was tested
+
+Route sweeps across all five roles; auth and the full exam lifecycle; stored and
+reflected XSS; validation edges and empty states; bulk import; proctoring flags
+and analytics; accessibility; session expiry; concurrent submit; error pages and
+observability; mobile width; the documented install path; IDOR and cross-tenant
+access; privilege escalation and mass assignment; CSRF; audit-log completeness;
+upload validation; backup/restore and upgrade on a populated database; timing
+edges; capacity with one and four workers. Real servers, real PostgreSQL, real
+rendered pages - the in-process test client only where the point was unit
+behaviour.
+
+## Found, by severity
+
+- **S1 - a demo blocker, fixed.** A stored XSS that could run script in a
+  teacher's session through JSON embedded in a page. A setup path that could not
+  be followed at all (migrations crashed on a new database and on every app
+  boot). A double submit that returned 500.
+- **S2 - wrong behaviour or data, fixed.** Cross-tenant reads: any teacher could
+  open any student's profile, and the teacher dashboard listed every student on
+  the platform. A cross-tenant write: a teacher could create an exam inside
+  another organization's group. A student created from the dashboard belonged to
+  no organization at all. Teacher exam/flag/import/group/student actions wrote no
+  audit rows. The background worker's retry job threw on every poll. Part of the
+  suite (37 tests) never ran in CI. The admin CSV import 500'd on a large file.
+  An unbounded exam title and duration. No CSRF token on cookie-authenticated API
+  writes. No rate limiting.
+- **S3 - rough edges, fixed.** Raw JSON error pages in the browser, a mobile
+  overflow on the submissions page, missing form labels, missing N+1 fixes, an
+  oversized dashboard payload (measured, not yet reduced - see below).
+- **S4 - cosmetic, fixed.** Stale documentation (a "192-test" claim against 354,
+  undocumented environment variables, no first-admin step), and test assertions
+  pinned to old wording.
+
+## Still open, and why
+
+1. **The teacher dashboard ships every student card (530 KB for 200 students).**
+   Queries (11) and render time (18 ms) are fine; the payload is the cost.
+   Reducing it means server-side pagination or a lighter card - both change how
+   the page looks, so it is Ansh's call.
+2. **Server-side pagination, composite indexes, auth caching, a trusted-proxy
+   config, Alembic, pool sizing.** Listed in "Waiting on Ansh" below; each is a
+   design decision, not a bug.
+3. **The background worker must run as its own process in production.** It
+   exists and works; on the current host nothing starts it, so email, sync
+   retries and auto-finalization do not happen.
+4. **Camera and phone detection are unverified end to end.** They need hardware
+   and a real camera; the logic and the settings UI are covered by tests.
+5. **Real phone rendering and touch targets.** Headless Chrome will not go below
+   a 500 px window, so the 390 px measurement is a CSS override.
+6. **Docker build, the compose stack and the Render deploy.** No Docker daemon in
+   this environment; the Render URL in the README was not exercised from here.
+7. **Multi-worker capacity on real hardware.** This box has one CPU core, so the
+   four-worker curve is a floor, not a Render figure, and the 1-vs-4 comparison
+   is not trustworthy here.
+8. **ServiceNow and email are mocked** throughout.
+
+## Decisions left for Ansh
+
+1. Run the background worker as a managed process in production.
+2. There is no self-service password reset anywhere; only an org head can reset.
+3. Server-side pagination and composite indexes before real cohorts.
+4. Alembic instead of the hand-rolled migration runner.
+5. Trusted-proxy configuration for uvicorn/gunicorn, or the rate limiter keys on
+   the proxy address.
+6. Duplicate group names are currently allowed - probably fine, worth a yes.
+7. The dashboard payload: paginate server-side or keep the current one-page list.
+
+---
+
 # Test log - ExamProctor branch `proctoring-service-split`
 
 Living record of the test-and-fix loop. Every entry names the area, the severity,
@@ -335,6 +411,31 @@ repeated in this run.
 
 Still unverified: real phone rendering and touch targets, and the camera/phone
 detection paths that need hardware.
+
+---
+
+## Cycle 19 - the rest of the suite, five roles over HTTP, stale doc claims
+
+- **C19-1 (Medium, fixed) 23 more tests never ran in CI.** `test_auth`,
+  `test_exams`, `test_groups`, `test_dashboards` and `test_submissions` are
+  written as bare pytest-style functions, so `unittest discover` - the command
+  CI runs - collected nothing from them. Wrapped in a `TestCase` per file the
+  same way as cycle 8; all 23 pass. Discovery now reports 354 tests.
+- **Five-role smoke over HTTP** on a real server with a super admin, an org
+  admin, a teacher, a student and an HR user: 19 of 19 role pages returned the
+  expected 200. HR routes to the teacher dashboard (the role normalises to
+  examiner), an org admin's landing page is `/admin/organizations` and
+  `/admin/dashboard` is correctly super-admin only, and an HR user gets the
+  ownership redirect on another teacher's exam - which is the per-teacher scoping
+  working, not a failure.
+- **C11-4 closed as intended, not a bug.** `/admin/organizations` answers 200 to
+  an org admin because that is their landing page; it lists only their own
+  organization, the "+ New Organization" button is hidden behind
+  `is_super_admin`, and the create endpoint itself requires
+  `require_super_admin_api`.
+- **Doc claims re-checked.** "Immutable audit logging" is now true for admin and
+  teacher mutations, and nothing in the code deletes audit rows (checked, no
+  `delete` on `AuditLog` anywhere).
 
 ---
 

@@ -675,3 +675,26 @@ def run_all_dashboard_tests():
 if __name__ == "__main__":
 
     run_all_dashboard_tests()
+
+# ── unittest entry points ────────────────────────────────────────────────────
+# Bare pytest-style functions, which `unittest discover` (what CI runs) does
+# not collect. This class executes each flow.
+import unittest as _unittest
+
+
+class TestDashboardsFlows(_unittest.TestCase):
+    def test_01_teacher_dashboard_groups(self):
+        test_teacher_dashboard_groups()
+
+    def test_02_teacher_dashboard_exams(self):
+        test_teacher_dashboard_exams()
+
+    def test_03_teacher_dashboard_statistics(self):
+        test_teacher_dashboard_statistics()
+
+    def test_04_student_dashboard_assigned_exams(self):
+        test_student_dashboard_assigned_exams()
+
+    def test_05_student_dashboard_categorize_exams(self):
+        test_student_dashboard_categorize_exams()
+
