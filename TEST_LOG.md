@@ -52,6 +52,51 @@ accessibility, observability, setup docs.
 
 ---
 
+## Cycle 1 - UAT on auth, the exam lifecycle, and untrusted input
+
+Executed for real against a seeded instance. Test cases were written first with
+an expected result, then run.
+
+### Auth and session (11 cases, 9 pass, 2 rough edges)
+
+| # | Sev | Case | Expected | Actual | Status |
+|---|-----|------|----------|--------|--------|
+| 1.1 | - | Login with a wrong password | Error page, no session | Error page, no session | Pass |
+| 1.2 | - | Suspended user logs in | Refused | Refused | Pass |
+| 1.3 | - | Deactivated user logs in | Refused | Refused | Pass |
+| 1.4 | - | Login form posted without a CSRF token | 403 | 403 | Pass |
+| 1.5 | - | Tampered session cookie | Redirect to login | 303 to /login | Pass |
+| 1.6 | - | Register an email that already exists | Refused | Refused | Pass |
+| 1.7 | S3 | Candidate opens another candidate's report | Clear 403 | Silent redirect to their own performance page, no data leaked | OPEN - safe but confusing |
+| 1.8 | S3 | Teacher from another organization opens this exam's submissions | Clear 403 | Silent redirect to their own dashboard, no data leaked | OPEN - safe but confusing |
+| 1.9 | - | Create exam with end before start | Rejected | 400 | Pass |
+| 1.10 | - | Create exam with zero questions | Rejected | 400 "At least 1 question must be added" | Pass |
+| 1.11 | - | Submit the same exam twice | One submission | One submission, both requests 302 | Pass |
+
+### Exam lifecycle, candidate to teacher (12 cases, all pass)
+
+Open exam, save an answer per question, submit, score stored, report readable by
+the candidate, a second submit does not duplicate, teacher sees the submissions
+page with the candidate, CSV export succeeds and contains the candidate, and the
+per-student report opens. No defects found in this flow.
+
+### Untrusted input
+
+| # | Sev | Case | Expected | Actual | Status |
+|---|-----|------|----------|--------|--------|
+| 1.12 | **S1** | Group named `</script><script>alert('xss')</script>` then a teacher opens /teacher/announcements | Escaped data | The payload closed the script block and ran: stored XSS | Fixed `26623f4` |
+
+The fix adds a `script_json` filter that escapes `<`, `>`, `&` and the JS line
+separators, and applies it to both JSON islands (announcements and the exam
+editor). Regression test `test_phase21_security_regressions`.
+
+### Not covered yet in this cycle
+Password reset, session expiry mid-exam, XSS in free-text answers, huge uploads,
+unicode and emoji in names, mobile layout, accessibility, observability, setup
+docs.
+
+---
+
 ## Capacity measurements
 
 Conditions: local PostgreSQL 14, one uvicorn worker, 200 students, 5 exams, 100
