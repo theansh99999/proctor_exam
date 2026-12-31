@@ -79,6 +79,11 @@ def get_current_user_from_token(token: str, db: Session):
     user = db.query(models.User).filter(models.User.email == email).first()
     if user is None:
         raise credentials_exception
+    # A token is not a licence to keep working: suspending or deactivating an
+    # account must take effect on the next request, not when the token expires.
+    if getattr(user, "is_suspended", False) or not getattr(user, "is_active", True):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="This account is suspended or inactive.")
     return user
 
 def get_current_user_api(token: str = Depends(oauth2_scheme), db: Session = Depends(database.get_db)):

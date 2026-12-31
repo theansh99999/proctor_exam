@@ -1764,3 +1764,38 @@ measuring horizontal overflow, elements past the viewport, touch targets under
   Connect one and press Retry Check.", "Camera access is blocked. Allow it in your
   browser's site settings...", "Your camera is being used by another app. Close it
   and press Retry Check.", and a plain fallback. Verified in the rendered page.
+
+## Cycle 41 - auth hardening
+
+Tested against a real server with CSRF tokens and real cookies, not by reading the
+code.
+
+- **C41-1 (S2, fixed) suspending an account did not end its session.** A suspended
+  user's existing token kept working (200 on the student dashboard), because the
+  token check only looked the user up by email and never looked at `is_suspended`
+  or `is_active`. A teacher who suspends a student, or an admin who deactivates an
+  account, waited up to two hours for it to take effect. The check now runs on
+  every request: suspended or inactive accounts get 403 immediately. (A fresh
+  login for a suspended account was already refused.)
+- **C41-2 (S1, fixed) every imported student shared one known password.** Bulk
+  import without a password column created each account with the literal default
+  `Student@123`, and the documentation says so. Anyone who knew the scheme could
+  sign in as any imported student, including one sitting an exam. Each new student
+  now gets their own random password (`secrets.token_urlsafe(12)`), returned once
+  in the import result as `new_credentials` and shown to the teacher in the page.
+  The page no longer reloads itself when credentials are on screen, so they are
+  not lost.
+- **Verified working, not changed:** expired tokens are rejected (401 for API,
+  redirect to login for a page); the login form is rate limited (13 attempts
+  accepted, then 429 from the 14th within a minute); login issues a fresh token
+  each time, so there is no session fixation to exploit; CSRF is enforced on the
+  login and settings forms.
+- **Remaining, logged as decisions:** logout clears the cookie but the JWT stays
+  valid until it expires (needs a denylist); changing a password does not
+  invalidate tokens issued before it; the rate limit is per IP, so a distributed
+  attack is not slowed. Password policy is a minimum of 8 characters and a
+  maximum of 72 bytes, with no complexity or breach-list check.
+
+Tests: 2 added to `testing/test_phase40_bulk_import_csv.py` (a new student gets a
+unique password; two imports never share one). Suites re-run green: bulk import
+(8), teacher bulk import, auth hardening (8).

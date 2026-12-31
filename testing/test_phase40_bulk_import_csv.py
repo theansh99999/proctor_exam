@@ -54,6 +54,24 @@ class TestBulkImportCsv(unittest.TestCase):
         self.db.expire_all()
         return {u.email: u.name for u in self.db.query(models.User).filter(models.User.role == "student").all()}
 
+    def test_a_student_without_a_password_gets_their_own(self):
+        response = self._upload(b"email,name\nnewkid@example.com,New Kid\n")
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(body["imported"], 1)
+        self.assertEqual(len(body["new_credentials"]), 1)
+        credential = body["new_credentials"][0]
+        self.assertEqual(credential["email"], "newkid@example.com")
+        # Not the old shared default, and not empty.
+        self.assertNotEqual(credential["password"], "Student@123")
+        self.assertGreaterEqual(len(credential["password"]), 12)
+
+    def test_two_imports_do_not_share_a_password(self):
+        first = self._upload(b"email,name\nkid1@example.com,Kid One\n").json()
+        second = self._upload(b"email,name\n kid2@example.com,Kid Two\n".replace(b" ", b"")).json()
+        passwords = {c["password"] for c in first["new_credentials"] + second["new_credentials"]}
+        self.assertEqual(len(passwords), 2)
+
     def test_excel_utf8_export_with_a_bom_is_accepted(self):
         response = self._upload(b"\xef\xbb\xbfemail,name\nbom@example.com,Bom One\n")
         self.assertEqual(response.status_code, 200, response.text)

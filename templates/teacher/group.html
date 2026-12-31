@@ -119,7 +119,13 @@
                         result.innerText += ' (and ' + (body.errors.length - 3) + ' more rows failed; the first three are shown here)';
                     }
                 }
-                if (body.imported > 0) {
+                if (body.new_credentials && body.new_credentials.length) {
+                    // These students had no password in the file; show it once so
+                    // the teacher can hand it over. Nothing is stored in the page.
+                    result.innerText += ' New sign-in details (shown once): ' +
+                        body.new_credentials.map(c => `${c.email} / ${c.password}`).join(', ');
+                }
+                if (body.imported > 0 && !(body.new_credentials && body.new_credentials.length)) {
                     window.setTimeout(() => window.location.reload(), 1200);
                 }
             }

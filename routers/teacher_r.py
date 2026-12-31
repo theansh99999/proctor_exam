@@ -1417,7 +1417,7 @@ async def bulk_import_students(
     imported = 0
     already_members = 0
     errors = []
-    default_password_hash = None
+    new_credentials = []
 
     for row_number, row in enumerate(reader, start=2):
         normalised = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
@@ -1427,15 +1427,21 @@ async def bulk_import_students(
             continue
 
         student = db.query(models.User).filter(models.User.email == email).first()
+        student_created = student is None
+        generated = None
         if student is None:
-            # bcrypt is deliberately slow: hash the shared default once per
-            # request instead of once per imported row.
+            # bcrypt is deliberately slow: hash once per imported row only when
+            # the row brings its own password.
             password = normalised.get("password")
             if password:
                 password_hash = auth.get_password_hash(password)
             else:
-                password_hash = default_password_hash or auth.get_password_hash("Student@123")
-                default_password_hash = password_hash
+                # Every imported student used to share the literal default
+                # "Student@123", so anyone who knew the scheme could sign in as
+                # any of them. Each student now gets a random password, shown
+                # once to the teacher in the import result.
+                generated = secrets.token_urlsafe(12)
+                password_hash = auth.get_password_hash(generated)
             student = models.User(
                 email=email,
                 name=normalised.get("name") or email.split("@")[0].capitalize(),
@@ -1461,6 +1467,8 @@ async def bulk_import_students(
         db.add(models.GroupMember(group_id=group_id, student_id=student.id, student_email=email))
         db.commit()
         imported += 1
+        if student_created and generated:
+            new_credentials.append({"email": email, "password": generated})
 
     _audit(db, current_user, "teacher.group.bulk_import", "group", group_id,
 
@@ -1472,6 +1480,9 @@ async def bulk_import_students(
         "already_members": already_members,
         "failed": len(errors),
         "errors": errors,
+        # Shown once, to the teacher who ran the import: these students have no
+        # password in the file, so these are the passwords they sign in with.
+        "new_credentials": new_credentials,
     }
 
 
@@ -2321,6 +2332,7 @@ async def review_student_flag_form(
 
 
 import csv
+import secrets
 
 from io import StringIO
 
