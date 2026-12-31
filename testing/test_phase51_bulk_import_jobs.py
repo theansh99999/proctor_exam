@@ -161,6 +161,57 @@ class TestLargeFileBecomesAJob(BulkImportCase):
         self.assertEqual(response.status_code, 403)
 
 
+class TestJobClaimingAndRecovery(BulkImportCase):
+    """Two workers must not run one import, and a crashed one must not strand it."""
+
+    def _queued_job(self):
+        body = self._post(self._csv(INLINE_ROW_LIMIT + 2, prefix="claim")).json()
+        self.assertEqual(body["status"], "queued")
+        return body
+
+    def test_a_job_is_claimed_by_one_worker_only(self):
+        from modules.groups.bulk_import import claim_next_job
+
+        self._queued_job()
+        first = claim_next_job(self.db)
+        self.assertIsNotNone(first)
+        self.assertEqual(first.status, "running")
+        second = claim_next_job(self.db)
+        self.assertIsNone(second, "a second worker must not take the same job")
+
+    def test_an_interrupted_job_is_queued_again(self):
+        from datetime import timedelta
+
+        from modules.groups.bulk_import import requeue_stale_jobs
+        from time_utils import utc_now
+
+        body = self._queued_job()
+        job = self.db.query(models.BulkImportJob).filter_by(id=body["job_id"]).first()
+        job.status = "running"
+        job.updated_at = utc_now() - timedelta(minutes=30)
+        self.db.commit()
+
+        self.assertEqual(requeue_stale_jobs(self.db), 1)
+        self.db.refresh(job)
+        self.assertEqual(job.status, "queued")
+        self.assertIn("interrupted", job.error_message)
+
+        processed = BackgroundWorker(check_interval_seconds=60).process_bulk_import_jobs(self.db)
+        self.assertEqual(processed, 1)
+        self.db.refresh(job)
+        self.assertEqual(job.status, "done")
+        self.assertEqual(job.imported, INLINE_ROW_LIMIT + 2)
+
+    def test_a_running_job_is_left_alone_while_it_is_fresh(self):
+        from modules.groups.bulk_import import requeue_stale_jobs
+
+        body = self._queued_job()
+        job = self.db.query(models.BulkImportJob).filter_by(id=body["job_id"]).first()
+        job.status = "running"
+        self.db.commit()
+        self.assertEqual(requeue_stale_jobs(self.db), 0)
+
+
 class TestMigration(unittest.TestCase):
     def setUp(self):
         init_test_db()

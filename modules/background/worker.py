@@ -133,14 +133,13 @@ class BackgroundWorker:
     def process_bulk_import_jobs(self, db) -> int:
         """Run queued bulk imports. One job per cycle: a row costs about 200 ms
         of password hashing, so a large import should not starve the rest."""
-        from modules.groups.bulk_import import run_job
+        from modules.groups.bulk_import import claim_next_job, requeue_stale_jobs, run_job
 
-        job = (
-            db.query(models.BulkImportJob)
-            .filter(models.BulkImportJob.status == "queued")
-            .order_by(models.BulkImportJob.id)
-            .first()
-        )
+        requeued = requeue_stale_jobs(db)
+        if requeued:
+            logger.warning("[WORKER] Re-queued %s interrupted bulk import job(s)", requeued)
+
+        job = claim_next_job(db)
         if job is None:
             return 0
         logger.info("[WORKER] Starting bulk import job %s (%s rows)", job.id, job.total_rows)

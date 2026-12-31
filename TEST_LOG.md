@@ -2226,3 +2226,24 @@ teacher cannot read the job, and the migration creates the table, keeps existing
 data and is idempotent. Full suite: 67/67 modules green except
 `test_postgres_staging`, which needs a Postgres on localhost:5432 and is
 unrelated to this change.
+
+## Cycle 56 - one worker per job, and interrupted imports come back
+
+Hardening the job I added in cycle 55, before it can bite in a deployment.
+
+- **C56-1 (S2, fixed) two workers could claim the same import.** The worker
+  picked the oldest queued job with a SELECT and then ran it, so two replicas
+  polling together would both import the same file (harmless for the data, since
+  accounts are reused, but the teacher would see two jobs and double the work).
+  The claim is now a conditional `UPDATE ... WHERE status = 'queued'`; whoever's
+  update matches owns the job and the other worker's row count is zero.
+- **C56-2 (S2, fixed) an import interrupted mid-run stayed "running" for ever.**
+  A killed worker, a deploy or a host restart left the job in `running` with a
+  progress bar that never moved and no way to retry. A job that has been running
+  and untouched for 15 minutes is put back in the queue (with a note saying it
+  was interrupted) and picked up again; running the file from the top is safe
+  because every step is idempotent.
+
+Tests: `testing/test_phase51_bulk_import_jobs.py` grows to 14 - a job is claimed
+by one worker only, an interrupted job is queued again and then completed, and a
+fresh running job is left alone.

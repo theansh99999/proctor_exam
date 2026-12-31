@@ -219,3 +219,63 @@ def run_job(db, job: "models.BulkImportJob") -> "models.BulkImportJob":
     job.finished_at = utc_now()
     db.commit()
     return job
+
+STALE_RUNNING_MINUTES = 15
+
+
+def requeue_stale_jobs(db, minutes: int = STALE_RUNNING_MINUTES) -> int:
+    """Put jobs back in the queue if the worker died while running them.
+
+    A job that is "running" and has not been touched for a while was abandoned:
+    the process was killed, or the host restarted. Without this it stays
+    "running" for ever and the teacher waits on a progress bar that never moves.
+    """
+    from datetime import timedelta
+
+    from time_utils import utc_now
+
+    cutoff = utc_now() - timedelta(minutes=minutes)
+    stale = (
+        db.query(models.BulkImportJob)
+        .filter(
+            models.BulkImportJob.status == "running",
+            models.BulkImportJob.updated_at.isnot(None),
+            models.BulkImportJob.updated_at < cutoff,
+        )
+        .all()
+    )
+    for job in stale:
+        job.status = "queued"
+        job.error_message = "The import was interrupted and has been queued again."
+    if stale:
+        db.commit()
+    return len(stale)
+
+
+def claim_next_job(db) -> Optional["models.BulkImportJob"]:
+    """Take the oldest queued job, atomically.
+
+    Two workers polling at the same moment must not run the same import twice.
+    The conditional UPDATE is the claim: whoever's UPDATE matches the queued row
+    owns it, and the other one's rowcount is zero.
+    """
+    from time_utils import utc_now
+
+    candidate = (
+        db.query(models.BulkImportJob)
+        .filter(models.BulkImportJob.status == "queued")
+        .order_by(models.BulkImportJob.id)
+        .first()
+    )
+    if candidate is None:
+        return None
+    claimed = (
+        db.query(models.BulkImportJob)
+        .filter(models.BulkImportJob.id == candidate.id, models.BulkImportJob.status == "queued")
+        .update({"status": "running", "updated_at": utc_now()}, synchronize_session=False)
+    )
+    db.commit()
+    if not claimed:
+        return None
+    db.refresh(candidate)
+    return candidate
