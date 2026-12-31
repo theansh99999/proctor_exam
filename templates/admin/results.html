@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">📊 Assessment Results</h2>
+        <p class="text-muted mb-0">
+            {% if is_super_admin %}Every assessment across the platform, by teacher.{% else %}Every teacher in your organization, their assessments and their candidates' results.{% endif %}
+        </p>
+    </div>
+    <form method="GET" action="/admin/results" class="d-flex gap-2">
+        <select name="teacher_id" class="form-select" onchange="this.form.submit()">
+            <option value="">All teachers</option>
+            {% for t in teacher_list %}
+            <option value="{{ t.id }}" {% if current_teacher_id == t.id %}selected{% endif %}>{{ t.name }}</option>
+            {% endfor %}
+        </select>
+    </form>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="card glass-card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <p class="text-muted small mb-1">Assessments</p>
+                <h3 class="fw-bold mb-0">{{ total_assessments }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card glass-card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <p class="text-muted small mb-1">Candidates</p>
+                <h3 class="fw-bold mb-0">{{ total_candidates }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card glass-card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <p class="text-muted small mb-1">Passed</p>
+                <h3 class="fw-bold mb-0 text-success">{{ total_passed }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card glass-card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <p class="text-muted small mb-1">Failed</p>
+                <h3 class="fw-bold mb-0 text-danger">{{ total_failed }}</h3>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card glass-card border-0 shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4">Assessment</th>
+                        <th>Teacher</th>
+                        <th>Cohort</th>
+                        <th class="text-center">Candidates</th>
+                        <th class="text-center">Passed</th>
+                        <th class="text-center">Failed</th>
+                        <th class="text-center">Average</th>
+                        <th class="text-end pe-4">Results</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr>
+                        <td class="ps-4">
+                            <span class="fw-bold">{{ row.exam.title }}</span>
+                            <div class="text-muted small">Pass mark {{ row.passing_marks }}</div>
+                        </td>
+                        <td>{{ row.teacher_name }}</td>
+                        <td>{{ row.group_name }}</td>
+                        <td class="text-center">{{ row.candidates }}</td>
+                        <td class="text-center"><span class="badge bg-success-subtle text-success">{{ row.passed }}</span></td>
+                        <td class="text-center"><span class="badge bg-danger-subtle text-danger">{{ row.failed }}</span></td>
+                        <td class="text-center">{{ row.average }}</td>
+                        <td class="text-end pe-4">
+                            <a href="/teacher/exam/{{ row.exam.id }}/submissions" class="btn btn-sm btn-outline-primary rounded-pill">View</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-5">No assessments yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

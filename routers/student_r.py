@@ -2382,13 +2382,10 @@ class CheatFlagRequest(BaseModel):
 @router.post("/api/cheat_flag")
 
 async def log_cheat_flag(
-
     flag: CheatFlagRequest,
-
+    request: Request,
     db: Session = Depends(database.get_db),
-
     current_user: models.User = Depends(auth.require_student_api)
-
 ):
 
     from modules.proctoring.service import ProctoringService
@@ -2453,7 +2450,19 @@ async def log_cheat_flag(
 
     )
 
-    return await ProctoringService.ingest_event(db, current_user, event_in)
+    # Go through the proctoring service client so this route works in both
+    # embedded and remote mode: the client forwards the caller's own token when
+    # the service is deployed separately.
+    from services.proctoring.client import get_proctoring_client
+
+    auth_header = request.headers.get("authorization", "")
+    token = auth_header[7:] if auth_header.lower().startswith("bearer ") else auth_header
+    return await get_proctoring_client().ingest_event(
+        payload=event_in.model_dump(),
+        db=db,
+        candidate=current_user,
+        token=token or None,
+    )
 
 
 
