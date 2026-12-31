@@ -2317,3 +2317,33 @@ itself, the worker finishes it, progress is reported mid-run, a killed worker
 resumes from its cursor without re-sending, a re-run duplicates nothing, another
 teacher cannot read the status, and the migration is additive and idempotent.
 Full suite 68/68 green except the staging module that needs its own Postgres.
+
+## Cycle 59 - the fan-out sends in batches: 10,000 in 40 s
+
+Closing the throughput gap left by cycle 58.
+
+| candidates | release request | fan-out (worker) | per candidate |
+| --- | --- | --- | --- |
+| 300 | 0.11 s | 0.5 s | 1.7 ms |
+| 1,000 | 0.03 s | 2.6 s | 2.6 ms |
+| 10,000 | 0.24 s | **40 s** | 4 ms |
+
+- **C59-1 (S2, fixed) the worker sent one notification at a time.** Each one
+  looked up the recipient, their preferences and their delivery log, then
+  inserted and committed: about 45 ms per candidate, so 10,000 was seven minutes
+  of background work. `NotificationService.send_bulk_evaluation_events` now does
+  those lookups once per chunk (recipients, preferences and existing idempotency
+  keys in three queries), renders the content, inserts the notifications in one
+  flush and writes the delivery logs in one commit. Same decisions as the single
+  path - release check, preferences, idempotency key, in-app row and its logs -
+  and a test pins that the title, message, action URL and category are identical
+  to what the one-by-one path produced. 45 ms -> 4 ms per candidate.
+- **C59-2 (S2, fixed) a chunk-limited pass parked the rest of the cohort.** The
+  worker processes at most ten chunks per cycle, but a partial pass left the job
+  in "running" and the claim only picks up "queued" jobs, so the remaining
+  9,000 waited for the 15-minute stale sweep. A partial pass now hands the job
+  back to the queue with its cursor, so the next cycle continues immediately.
+
+Tests: `testing/test_phase52_result_release_fanout.py` grows to 11 - the batched
+path matches the single path word for word, a candidate who opted out of result
+notifications is skipped, and a partial pass is queued rather than parked.

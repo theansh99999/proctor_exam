@@ -157,25 +157,31 @@ def run_job(db, job, max_chunks: Optional[int] = None) -> "models.NotificationFa
         )
         if not batch:
             break
-        for (student_id,) in batch:
-            try:
-                result = NotificationService.trigger_evaluation_event(
-                    db=db, event_type="result_released", exam_id=job.exam_id, student_id=student_id
-                )
-                if isinstance(result, dict) and result.get("status") == "skipped":
-                    job.skipped = (job.skipped or 0) + 1
-                else:
-                    job.notified = (job.notified or 0) + 1
-            except Exception as exc:  # one candidate must not stop the cohort
-                logger.warning("[FANOUT] notification for student %s failed: %s", student_id, exc)
-                job.skipped = (job.skipped or 0) + 1
-            job.cursor_student_id = student_id
-            job.processed_candidates = (job.processed_candidates or 0) + 1
+        student_ids = [row[0] for row in batch]
+        try:
+            # The whole chunk goes out in one batch: the recipient, preference and
+            # idempotency lookups are done for the batch, not per candidate.
+            result = NotificationService.send_bulk_evaluation_events(
+                db, event_type="result_released", exam_id=job.exam_id, student_ids=student_ids
+            )
+            job.notified = (job.notified or 0) + int(result.get("notified", 0))
+            job.skipped = (job.skipped or 0) + int(result.get("skipped", 0))
+        except Exception as exc:  # one chunk must not stop the cohort
+            logger.warning("[FANOUT] chunk failed for exam %s: %s", job.exam_id, exc)
+            job.skipped = (job.skipped or 0) + len(student_ids)
+        job.cursor_student_id = student_ids[-1]
+        job.processed_candidates = (job.processed_candidates or 0) + len(student_ids)
         job.updated_at = utc_now()
-        db.commit()
         chunks += 1
         if max_chunks is not None and chunks >= max_chunks:
+            # Hand the job back to the queue with its cursor: "running" means
+            # "being worked on right now", and the worker only claims queued
+            # jobs, so leaving it running would park the rest of the cohort
+            # until the stale-job sweep.
+            job.status = "queued"
+            db.commit()
             return job
+        db.commit()
 
     job.status = "done"
     job.finished_at = utc_now()

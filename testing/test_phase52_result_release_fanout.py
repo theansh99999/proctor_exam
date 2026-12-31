@@ -144,7 +144,9 @@ class TestLargeCohortBecomesAJob(ReleaseCase):
         job = fanout.claim_next_job(self.db)
         fanout.run_job(self.db, job, max_chunks=1)
         status = self._status()
-        self.assertEqual(status["status"], "running")
+        # A chunk-limited pass hands the job back to the queue so the next cycle
+        # continues it; the progress it reports is what the teacher sees.
+        self.assertEqual(status["status"], "queued")
         self.assertEqual(status["processed_candidates"], fanout.CHUNK_SIZE)
         self.assertLess(status["percent"], 100)
 
@@ -157,7 +159,8 @@ class TestLargeCohortBecomesAJob(ReleaseCase):
         first_pass = job.processed_candidates
         self.assertEqual(first_pass, fanout.CHUNK_SIZE)
 
-        # The worker dies: the job stays "running" and untouched.
+        # The worker dies mid-chunk: the job is left "running" and untouched.
+        job.status = "running"
         job.updated_at = utc_now() - timedelta(minutes=30)
         self.db.commit()
         self.assertEqual(fanout.requeue_stale_jobs(self.db), 1)
@@ -205,6 +208,53 @@ class TestLargeCohortBecomesAJob(ReleaseCase):
         headers = {"Authorization": f"Bearer {auth.create_access_token({'sub': other.email})}"}
         response = self.client.get(f"/teacher/api/exam/{self.exam.id}/release_status", headers=headers)
         self.assertIn(response.status_code, (403, 302, 307))
+
+
+class TestBulkDeliveryMatchesTheSinglePath(ReleaseCase):
+    """The batched fan-out must say the same thing the one-by-one path said."""
+
+    def test_title_and_message_match(self):
+        from modules.notifications.service import NotificationService
+
+        ids = self._candidates(2)
+        self.db.refresh(self.exam)
+        self.exam.results_released = True
+        self.db.commit()
+
+        # One candidate through the single path, one through the bulk path.
+        NotificationService.trigger_evaluation_event(
+            db=self.db, event_type="result_released", exam_id=self.exam.id, student_id=ids[0]
+        )
+        NotificationService.send_bulk_evaluation_events(
+            self.db, event_type="result_released", exam_id=self.exam.id, student_ids=[ids[1]]
+        )
+        rows = (
+            self.db.query(models.Notification)
+            .filter(models.Notification.event_type == "result_released")
+            .order_by(models.Notification.user_id)
+            .all()
+        )
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0].title, rows[1].title)
+        self.assertEqual(rows[0].message, rows[1].message)
+        self.assertEqual(rows[0].action_url, rows[1].action_url)
+        self.assertEqual(rows[0].category, rows[1].category)
+
+    def test_a_candidate_who_opted_out_is_skipped(self):
+        from modules.notifications.service import NotificationService
+
+        ids = self._candidates(2)
+        prefs = NotificationService.get_or_create_preferences(
+            self.db, ids[0], self.exam.organization_id
+        )
+        prefs.results_enabled = False
+        self.db.commit()
+
+        result = NotificationService.send_bulk_evaluation_events(
+            self.db, event_type="result_released", exam_id=self.exam.id, student_ids=ids
+        )
+        self.assertEqual(result["notified"], 1)
+        self.assertEqual(result["skipped"], 1)
 
 
 class TestMigration(unittest.TestCase):

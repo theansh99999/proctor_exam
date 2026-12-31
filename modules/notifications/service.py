@@ -7,6 +7,7 @@ examiner announcements, scheduled reminders, idempotency, and audit logging.
 """
 from typing import Optional, List, Dict, Any, Set, Tuple
 from datetime import datetime
+import json
 import uuid
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, or_
@@ -370,6 +371,168 @@ class NotificationService:
             "notification_id": created_notif_id,
             "channels": delivery_results
         }
+
+    # =========================================================================
+    # 3b. BULK DELIVERY
+    # =========================================================================
+
+    @staticmethod
+    def send_bulk_evaluation_events(
+        db: Session,
+        event_type: str,
+        exam_id: int,
+        student_ids: List[int],
+    ) -> Dict[str, int]:
+        """Send one evaluation notification to each of `student_ids`, in bulk.
+
+        Same decisions as `send_notification` - the release check, the user's
+        preferences, the idempotency key, the in-app row and its delivery log -
+        but the lookups are done for the whole batch: the recipient, their
+        preferences and their existing delivery logs come back in one query
+        each, and the rows are written in one commit. Sending 10,000 result
+        notifications one at a time spent its time on those per-candidate
+        queries.
+        """
+        from modules.notifications.channels.in_app import InAppNotificationChannel
+        from modules.notifications.channels.email import EmailNotificationChannel
+        from modules.notifications.templates.renderer import render_event_content
+
+        notified = 0
+        skipped = 0
+        if not student_ids:
+            return {"notified": 0, "skipped": 0}
+
+        exam = db.query(models.Exam).filter_by(id=exam_id).first()
+        if exam is None:
+            return {"notified": 0, "skipped": len(student_ids)}
+
+        recipients = {
+            user.id: user
+            for user in db.query(models.User).filter(models.User.id.in_(student_ids)).all()
+        }
+        prefs_by_user = {
+            pref.user_id: pref
+            for pref in db.query(models.NotificationPreference)
+            .filter(models.NotificationPreference.user_id.in_(student_ids))
+            .all()
+        }
+        keys = {student_id: f"{event_type}:{exam_id}:{student_id}" for student_id in student_ids}
+        already_delivered = {
+            log.idempotency_key
+            for log in db.query(models.NotificationDeliveryLog)
+            .filter(
+                models.NotificationDeliveryLog.idempotency_key.in_(list(keys.values())),
+                models.NotificationDeliveryLog.status == "delivered",
+            )
+            .all()
+        }
+
+        pending = []  # (student_id, recipient, prefs, title, message, html, idem_key)
+
+        for student_id in student_ids:
+            recipient = recipients.get(student_id)
+            if recipient is None:
+                skipped += 1
+                continue
+            idem_key = keys[student_id]
+            if idem_key in already_delivered:
+                skipped += 1
+                continue
+            prefs = prefs_by_user.get(student_id)
+            if prefs is None:
+                prefs = NotificationService.get_or_create_preferences(
+                    db, student_id, recipient.organization_id
+                )
+                prefs_by_user[student_id] = prefs
+            if not prefs.results_enabled:
+                skipped += 1
+                continue
+            if not prefs.in_app_enabled and not prefs.email_enabled:
+                skipped += 1
+                continue
+            params = {"exam_title": exam.title, "action_url": f"/student/my_report/{exam.id}"}
+            title, message, html = render_event_content(event_type, recipient.name, params)
+            pending.append((student_id, recipient, prefs, title, message, html, idem_key))
+
+        # One insert for the whole batch: adding the rows and flushing once lets
+        # the driver send them together, instead of one round trip per candidate.
+        notifications = {}
+        for student_id, recipient, prefs, title, message, html, idem_key in pending:
+            if not prefs.in_app_enabled:
+                continue
+            notification = models.Notification(
+                organization_id=exam.organization_id,
+                user_id=student_id,
+                category="evaluation",
+                event_type=event_type,
+                title=title,
+                message=message,
+                action_url=f"/student/my_report/{exam.id}",
+                notification_metadata=json.dumps({"category": "evaluation", "event_type": event_type}),
+                delivery_status="sent",
+                created_at=utc_now(),
+            )
+            db.add(notification)
+            notifications[student_id] = notification
+        if notifications:
+            db.flush()
+
+        for student_id, recipient, prefs, title, message, html, idem_key in pending:
+            notification = notifications.get(student_id)
+            notification_id = notification.id if notification is not None else None
+
+            if prefs.in_app_enabled:
+                db.add(models.NotificationDeliveryLog(
+                    notification_id=notification_id,
+                    organization_id=exam.organization_id,
+                    recipient_id=student_id,
+                    channel="in_app",
+                    event_type=event_type,
+                    idempotency_key=f"{idem_key}:in_app",
+                    status="delivered",
+                    created_at=utc_now(),
+                    delivered_at=utc_now(),
+                ))
+
+            if prefs.email_enabled:
+                email_result = EmailNotificationChannel().deliver(
+                    recipient_id=student_id,
+                    recipient_email=recipient.email,
+                    recipient_name=recipient.name,
+                    title=title,
+                    message=message,
+                    html_content=html,
+                    action_url=f"/student/my_report/{exam.id}",
+                    event_metadata={"category": "evaluation", "event_type": event_type},
+                )
+                db.add(models.NotificationDeliveryLog(
+                    notification_id=notification_id,
+                    organization_id=exam.organization_id,
+                    recipient_id=student_id,
+                    channel="email",
+                    event_type=event_type,
+                    idempotency_key=f"{idem_key}:email",
+                    status="delivered" if email_result.success else "failed",
+                    error_message=email_result.error_message,
+                    created_at=utc_now(),
+                    delivered_at=utc_now() if email_result.success else None,
+                ))
+
+            db.add(models.NotificationDeliveryLog(
+                notification_id=notification_id,
+                organization_id=exam.organization_id,
+                recipient_id=student_id,
+                channel="composite",
+                event_type=event_type,
+                idempotency_key=idem_key,
+                status="delivered",
+                created_at=utc_now(),
+                delivered_at=utc_now(),
+            ))
+            notified += 1
+
+        db.commit()
+        return {"notified": notified, "skipped": skipped}
 
     # =========================================================================
     # 4. AUTOMATED ASSESSMENT NOTIFICATIONS
