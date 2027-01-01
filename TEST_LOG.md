@@ -2761,3 +2761,19 @@ statements as well as bytes.
 
 Tests: the query-count test for the profile page joins the teacher-pages module
 (41 exams must stay under 25 statements).
+
+## Cycle 72 - the profile table and the CSV export
+
+- **C72-1 (S3, fixed) the student profile rendered every exam.** 448.5 KB for a
+  student with 200 exams. The per-exam table pages at 15 now while the tiles
+  above it still count every exam: **51.6 KB**, pager reading "Page 1 of N · 200
+  exams", page two verified.
+- **C72-2 (S3, fixed) the CSV export built the whole file in memory.** It wrote
+  10,000 rows into a `StringIO` and sent the string. It yields row by row now,
+  with the same header, the same columns and `csv_cell` still escaping a value a
+  spreadsheet would run as a formula. 10,000 submissions still export in 612 KB
+  and 2.5 s through the in-process client.
+
+Tests: the teacher-pages module gains the profile paging test and a CSV test that
+asserts the exact header, one line per submission, and that a name of `=1+1`
+still arrives escaped. 21 tests in the module, all green.

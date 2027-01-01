@@ -1231,6 +1231,10 @@ def view_student_profile(
 
     student_id: int,
 
+    page: int = 1,
+
+    page_size: int = 15,
+
     db: Session = Depends(database.get_db),
 
     current_user: models.User = Depends(auth.require_teacher)
@@ -1431,13 +1435,33 @@ def view_student_profile(
 
 
 
+    # The per-exam table is paged; the counts above it still cover every exam the
+    # student is assigned, so the summary does not move with the page.
+    page_size = max(1, min(int(page_size or 15), 100))
+
+    total_pages = max(1, (len(exam_details) + page_size - 1) // page_size)
+
+    page = max(1, min(int(page or 1), total_pages))
+
+    page_rows = exam_details[(page - 1) * page_size: page * page_size]
+
     return templates.TemplateResponse(request=request, name="teacher/student_profile.html", context={
 
         "user": current_user,
 
         "student": student,
 
-        "exam_details": exam_details,
+        "exam_details": page_rows,
+
+        "page": page,
+
+        "page_size": page_size,
+
+        "total_pages": total_pages,
+
+        "page_window": _page_window(page, total_pages),
+
+        "exam_details_total": len(exam_details),
 
         "tests_assigned": len(assigned_exams),
 
@@ -2684,27 +2708,31 @@ def export_csv(exam_id: int, db: Session = Depends(database.get_db), current_use
 
 
 
-    file_stream = StringIO()
+    def _rows():
+        # Yielded row by row: the export used to build the whole file in memory
+        # and then send it as one string (612 KB for 10,000 submissions).
+        buffer = StringIO()
+        writer = csv.writer(buffer)
 
-    writer = csv.writer(file_stream)
+        def _flush():
+            value = buffer.getvalue()
+            buffer.seek(0)
+            buffer.truncate(0)
+            return value
 
-    writer.writerow(["Student ID", "Student Name", "Email", "Score (%)", "Submitted At", "Total Cheat Warnings"])
+        writer.writerow(["Student ID", "Student Name", "Email", "Score (%)", "Submitted At", "Total Cheat Warnings"])
+        yield _flush()
 
+        for sub in submissions:
 
+            flag_count = flag_counts.get(sub.student_id, 0)
 
-    for sub in submissions:
+            submitted = sub.submitted_at.strftime('%Y-%m-%d %H:%M UTC') if sub.submitted_at else "not submitted"
+            student = sub.student
+            writer.writerow([sub.student_id, csv_cell(student.name if student else ""), csv_cell(student.email if student else ""), round(sub.score, 2), submitted, flag_count])
+            yield _flush()
 
-        flag_count = flag_counts.get(sub.student_id, 0)
-
-        submitted = sub.submitted_at.strftime('%Y-%m-%d %H:%M UTC') if sub.submitted_at else "not submitted"
-        student = sub.student
-        writer.writerow([sub.student_id, csv_cell(student.name if student else ""), csv_cell(student.email if student else ""), round(sub.score, 2), submitted, flag_count])
-
-
-
-    file_stream.seek(0)
-
-    response = StreamingResponse(iter([file_stream.getvalue()]), media_type="text/csv")
+    response = StreamingResponse(_rows(), media_type="text/csv")
 
     response.headers["Content-Disposition"] = f"attachment; filename=exam_{exam_id}_report.csv"
 

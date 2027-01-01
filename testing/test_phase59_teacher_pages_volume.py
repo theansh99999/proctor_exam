@@ -172,3 +172,39 @@ class TestTheStudentProfileQueryCount(TeacherVolumeCase):
             event.remove(engine, "before_cursor_execute", _before)
         self.assertEqual(response.status_code, 200, response.text[:300])
         self.assertLess(counted["n"], 25, f"41 exams cost {counted['n']} statements")
+
+
+class TestProfilePagingAndCsv(TeacherVolumeCase):
+    def _exams(self, count):
+        for i in range(count):
+            self.db.add(models.Exam(
+                title=f"Prof Exam {i:02d}", group_id=self.group.id, creator_id=self.teacher.id,
+                organization_id=self.org.id, duration_minutes=30, status="published",
+            ))
+        self.db.commit()
+
+    def test_the_profile_table_pages(self):
+        self._exams(40)
+        response = self.client.get(f"/teacher/student/{self.student.id}/profile")
+        self.assertEqual(response.status_code, 200, response.text[:300])
+        self.assertIn("Page 1 of", response.text)
+        self.assertLess(len(response.content), 120_000, "40 exams must not all render")
+        second = self.client.get(f"/teacher/student/{self.student.id}/profile?page=2&page_size=15")
+        self.assertEqual(second.status_code, 200)
+        self.assertNotEqual(response.text, second.text)
+
+    def test_the_csv_streams_one_line_per_submission_with_its_header(self):
+        exam = self.db.query(models.Exam).filter(models.Exam.group_id == self.group.id).first()
+        if exam is None:
+            self._exams(1)
+            exam = self.db.query(models.Exam).filter(models.Exam.group_id == self.group.id).first()
+        # A name that a spreadsheet would run as a formula.
+        self.student.name = "=1+1"
+        self.db.add(models.Submission(exam_id=exam.id, student_id=self.student.id, score=1.0))
+        self.db.commit()
+        response = self.client.get(f"/teacher/exam/{exam.id}/export/csv")
+        self.assertEqual(response.status_code, 200, response.text[:300])
+        lines = response.text.strip().splitlines()
+        self.assertEqual(lines[0], "Student ID,Student Name,Email,Score (%),Submitted At,Total Cheat Warnings")
+        self.assertEqual(len(lines), 2, "header plus one submission")
+        self.assertIn("'=1+1", lines[1], "the formula escaping must survive the streaming")

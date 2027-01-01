@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_pager.html" import pager %}
 
 {% block content %}
 <div class="mb-4">
@@ -154,6 +155,10 @@
                     {% endfor %}
                 </tbody>
             </table>
+            {{ pager(page_window, total_pages, page, page_size) }}
+            {% if total_pages > 1 %}
+            <p class="text-center text-muted small mb-0">Page {{ page }} of {{ total_pages }} &middot; {{ exam_details_total }} exams</p>
+            {% endif %}
         </div>
         <!-- No results row (for search/filter) -->
         <div id="noResultsRow" class="text-center py-5 d-none">
