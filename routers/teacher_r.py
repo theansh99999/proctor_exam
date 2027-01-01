@@ -3254,13 +3254,21 @@ def announcement_delivery_status(
         .first()
     )
     if job is None:
+        # Same shape as the job branch, so the page can read one contract
+        # whichever path delivered the announcement.
         return {
+            "job_id": None,
+            "kind": "announcement",
+            "event_type": None,
+            "exam_id": None,
             "status": "sent" if announcement.status == "sent" else announcement.status,
             "total_candidates": announcement.recipient_count or 0,
             "processed_candidates": announcement.recipient_count or 0,
             "notified": announcement.recipient_count or 0,
             "skipped": 0,
             "percent": 100 if announcement.status == "sent" else 0,
+            "error_message": None,
+            "announcement_status": announcement.status,
         }
 
     from modules.notifications.fanout import status_payload

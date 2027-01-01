@@ -2886,3 +2886,18 @@ appears when something failed.
 
 Tests: two tests added to `testing/test_phase58_student_pagination.py` asserting
 one pagination control per page and that the old container is gone.
+
+## Cycle 78 - the new progress endpoints, scoped and shaped
+
+- **C78-1 (verified) both progress endpoints stay inside the caller's
+  organization.** A teacher in another organization gets 403 or 404 from
+  `publish_status` and from `announcements/{id}/delivery_status`; a candidate
+  gets 401/403 from the announcement one; the owner gets 200 from both.
+- **C78-2 (S3, fixed) the announcement status answered two different shapes.**
+  A job-backed delivery returned `job_id`, `kind`, `exam_id`, `error_message` and
+  `announcement_status`; a small announcement delivered inside the request
+  returned none of those, so a caller reading one field got `undefined` on half
+  the paths. Both branches answer the same keys now, with `job_id: null` for the
+  inline path.
+
+Tests: `testing/test_phase62_new_endpoint_scope.py`, 5 tests.
