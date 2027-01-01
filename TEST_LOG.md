@@ -2925,3 +2925,13 @@ progress endpoints.
   - no 500s and nothing over 2 MB.
 
 Tests: `testing/test_phase63_hostile_paging.py`, 1 test covering the matrix.
+
+## Cycle 80 - three kinds of job queued at once
+
+- **C80-1 (verified) the worker drains mixed job kinds without interference.**
+  With a result-release job (10,000 candidates), an assessment-lifecycle job and
+  an announcement job all queued, one worker finished all three in about 30 s:
+  release 10,000/10,000 notified, lifecycle 1/1, announcement 10,250/10,250, no
+  job left queued or running, and the sink counted 10,001 messages over 101
+  connections. The one repeated address is the same person getting two different
+  notifications (a lifecycle note and a result), not a duplicate send.
