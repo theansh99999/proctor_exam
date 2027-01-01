@@ -3061,3 +3061,13 @@ organization's teacher gets 403 with nothing sent.
 - **Live deploy:** `/health` 200, `/health/ready` 200, `/login` 200, `/teacher/exam/1/export` and `/teacher/exam/1/submissions` both 303 to `/login` - those routes only exist in the merged code, so the new build is serving.
 - **Not verified live:** every authenticated page (teacher dashboard, exam page, export page, force-end control, and therefore the new tables as seen through the UI). The documented demo login does not work on the live database: `platform.admin@demo.examproctor.test` with `Demo@12345` returns "Invalid email or password." No reset or account creation was attempted on the live database. Need the seeded super admin credentials (or a demo teacher) to finish.
 - **Docs drift to fix:** README step 3 still says production relies on running the migration command by hand; with the boot fix in d7b246f the app now applies pending migrations on every start, production included.
+
+### Cycle 95 - "End attempt" answered "Candidate not found" for a candidate the monitor listed
+- **Severity:** S2 (a control that looks available and does nothing)
+- **Area:** `POST /teacher/exam/{id}/student/{id}/end_attempt` (`routers/teacher_r.py`)
+- **Steps:** signed in as an examiner on the live deployment, opened the monitor for an exam with one in-progress attempt, clicked "End attempt" and confirmed the dialog.
+- **Expected:** the attempt is finalized and graded as it stands, one submission, the monitor's counters move.
+- **Actual:** 404 "Candidate not found for this assessment". The monitor lists in-progress attempts straight from `ExamSession`, but the endpoint also demanded group membership or a direct assignment. The live candidate had an in-progress session and was no longer in the exam's group, so the button did nothing. The attempt stayed in progress (In progress now 1, Submitted 0).
+- **Fix:** a candidate who is actually sitting the exam can always be ended; group/assignment scope is only required when there is no in-progress session for them. Exam ownership and tenant checks are unchanged, so another teacher still gets 404/403.
+- **Tests:** `testing/test_phase64_force_end.py` - new `test_a_sitting_candidate_who_left_the_group_can_still_be_ended`, and the existing "outside the exam, no session" case still expects 404. 8/8 green.
+- **Commit:** (this commit)

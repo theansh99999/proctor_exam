@@ -3384,14 +3384,19 @@ def end_attempt(
     student = db.query(models.User).filter(
         models.User.id == student_id, models.User.role == "student"
     ).first()
-    if student is None or not _student_in_exam_scope(db, exam, student):
-        raise _HTTPException(status_code=404, detail="Candidate not found for this assessment")
 
     exam_session = db.query(models.ExamSession).filter(
         models.ExamSession.exam_id == exam_id,
         models.ExamSession.student_id == student_id,
         models.ExamSession.status == "in_progress",
     ).first()
+
+    # A candidate who is actually sitting this exam can always be ended. The
+    # monitor lists every in-progress session for the exam, so requiring group
+    # membership here left a button that answered "candidate not found" for
+    # anyone whose membership had changed since they started (seen live).
+    if student is None or (exam_session is None and not _student_in_exam_scope(db, exam, student)):
+        raise _HTTPException(status_code=404, detail="Candidate not found for this assessment")
     if exam_session is None:
         # Already ended, or never started: nothing to do, and saying so is the
         # honest answer rather than pretending an attempt was ended.

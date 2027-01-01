@@ -142,6 +142,28 @@ class ForceEndCase(unittest.TestCase):
             f"/teacher/exam/{self.exam.id}/student/{self.outsider.id}/end_attempt", follow_redirects=False)
         self.assertEqual(response.status_code, 404)
 
+    def test_a_sitting_candidate_who_left_the_group_can_still_be_ended(self):
+        # Seen live: the monitor listed an in-progress attempt whose student was
+        # no longer in the exam's group, and "End attempt" answered
+        # "Candidate not found for this assessment". A candidate who is sitting
+        # the exam must always be endable; the ownership check already stops
+        # another teacher from touching the exam.
+        self.db.query(models.GroupMember).filter(
+            models.GroupMember.student_id == self.student.id).delete()
+        self.db.commit()
+        self._start_attempt()
+
+        response = self._as(self.teacher).post(
+            f"/teacher/exam/{self.exam.id}/student/{self.student.id}/end_attempt", follow_redirects=False)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("Attempt+ended", response.headers.get("location", ""))
+        self.db.expire_all()
+        subs = self.db.query(models.Submission).filter(
+            models.Submission.exam_id == self.exam.id,
+            models.Submission.student_id == self.student.id).all()
+        self.assertEqual(1, len(subs))
+
     def test_ending_an_attempt_that_does_not_exist_says_so(self):
         response = self._as(self.teacher).post(
             f"/teacher/exam/{self.exam.id}/student/{self.student.id}/end_attempt", follow_redirects=False)
