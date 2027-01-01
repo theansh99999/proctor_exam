@@ -227,19 +227,25 @@ def dashboard(request: Request, students_page: int = 1, students_page_size: int 
 
 
 
-    unique_students = set()
-
+    # Counted in the database. GroupMember.email falls back to the student
+    # relationship when the email column is empty, so building a set of emails in
+    # Python was one query per member: 10,002 statements and 3.9 s on this page
+    # for a 10,000-member group whose rows carry only a student id.
     if group_ids:
 
-        # GroupMember.email falls back to the student relationship, which would
-        # be one query per member; the column is enough here.
-        members = db.query(models.GroupMember).filter(models.GroupMember.group_id.in_(group_ids)).all()
+        total_students = int(
+            db.query(
+                func.count(func.distinct(func.coalesce(models.GroupMember.student_email, models.User.email)))
+            )
+            .outerjoin(models.User, models.User.id == models.GroupMember.student_id)
+            .filter(models.GroupMember.group_id.in_(group_ids))
+            .scalar()
+            or 0
+        )
 
-        for m in members:
+    else:
 
-            unique_students.add(m.student_email or m.email)
-
-    total_students = len(unique_students)
+        total_students = 0
 
 
 

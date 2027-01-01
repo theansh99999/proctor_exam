@@ -116,3 +116,32 @@ class TestTheListsPageAtVolume(TeacherVolumeCase):
         self.assertEqual(response.status_code, 200, response.text[:300])
         self.assertIn("Page 1 of", response.text)
         self.assertLess(len(response.content), 200_000)
+
+
+class TestTheDashboardQueryCount(TeacherVolumeCase):
+    """Members that carry only a student id must not cost a query each."""
+
+    def test_two_hundred_linked_members_do_not_mean_two_hundred_queries(self):
+        from sqlalchemy import event
+        from testing.test_db import engine
+
+        for i in range(200):
+            student = models.User(email=f"vol-linked{i}@example.com", name=f"Linked {i}", role="student",
+                                  organization_id=self.org.id, password_hash="x")
+            self.db.add(student); self.db.flush()
+            self.db.add(models.GroupMember(group_id=self.group.id, student_id=student.id))
+        self.db.commit()
+
+        counted = {"n": 0}
+
+        def _before(conn, cursor, statement, params, context, executemany):
+            if statement.strip().upper().startswith(("SELECT", "INSERT", "UPDATE", "DELETE")):
+                counted["n"] += 1
+
+        event.listen(engine, "before_cursor_execute", _before)
+        try:
+            response = self.client.get("/teacher/dashboard")
+        finally:
+            event.remove(engine, "before_cursor_execute", _before)
+        self.assertEqual(response.status_code, 200, response.text[:300])
+        self.assertLess(counted["n"], 60, f"200 linked members cost {counted['n']} statements")

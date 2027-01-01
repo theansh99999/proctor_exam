@@ -2707,3 +2707,21 @@ both student modules: green.
 Tests: `testing/test_phase59_teacher_pages_volume.py` now has 8 tests, adding the
 dashboard repository paging and the admin results paging with totals over every
 assessment.
+
+## Cycle 70 - where the dashboard's 3.5 s went
+
+Profiled rather than guessed, with a per-statement timer around the request.
+
+- **C70-1 (S2, fixed) the dashboard issued one query per group member.** The
+  request ran **10,015 statements and took 3.88 s**, of which 10,002 were
+  `SELECT users.*`: `GroupMember.email` falls back to the `student` relationship
+  when the email column is empty, and the dashboard built its student count by
+  reading that property for every member. The load group's rows carry only a
+  `student_id`, so every one of the 10,000 cost a query. The count is one SQL
+  statement now (`count(distinct coalesce(student_email, users.email))` over an
+  outer join): **16 statements, 0.37 s** for the same page, same numbers on the
+  tiles.
+
+Tests: `testing/test_phase59_teacher_pages_volume.py` gains a query-count test -
+200 members linked by id only must keep the dashboard under 60 statements. Re-ran
+the dashboard and query-count modules: green.
