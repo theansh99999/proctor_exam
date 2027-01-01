@@ -3381,9 +3381,7 @@ def end_attempt(
 
     exam = _require_owned_exam(db, exam_id, current_user, status_code=403,
                                detail="Not authorized or Exam not found")
-    student = db.query(models.User).filter(
-        models.User.id == student_id, models.User.role == "student"
-    ).first()
+    student = db.query(models.User).filter(models.User.id == student_id).first()
 
     exam_session = db.query(models.ExamSession).filter(
         models.ExamSession.exam_id == exam_id,
@@ -3395,7 +3393,11 @@ def end_attempt(
     # monitor lists every in-progress session for the exam, so requiring group
     # membership here left a button that answered "candidate not found" for
     # anyone whose membership had changed since they started (seen live).
-    if student is None or (exam_session is None and not _student_in_exam_scope(db, exam, student)):
+    if student is None:
+        raise _HTTPException(status_code=404, detail="Candidate not found for this assessment")
+    if exam_session is None and (
+        student.role != "student" or not _student_in_exam_scope(db, exam, student)
+    ):
         raise _HTTPException(status_code=404, detail="Candidate not found for this assessment")
     if exam_session is None:
         # Already ended, or never started: nothing to do, and saying so is the
