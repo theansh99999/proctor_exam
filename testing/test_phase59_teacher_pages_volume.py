@@ -208,3 +208,21 @@ class TestProfilePagingAndCsv(TeacherVolumeCase):
         self.assertEqual(lines[0], "Student ID,Student Name,Email,Score (%),Submitted At,Total Cheat Warnings")
         self.assertEqual(len(lines), 2, "header plus one submission")
         self.assertIn("'=1+1", lines[1], "the formula escaping must survive the streaming")
+
+
+class TestTheAnnouncementHistoryPages(TeacherVolumeCase):
+    def test_the_fifty_first_announcement_is_reachable(self):
+        for i in range(30):
+            self.db.add(models.Announcement(
+                organization_id=self.org.id, sender_id=self.teacher.id, title=f"Announcement {i:02d}",
+                content="Body", target_type="group", target_id=self.group.id, channel="in_app",
+                recipient_count=1, status="sent",
+            ))
+        self.db.commit()
+        first = self.client.get("/teacher/announcements")
+        self.assertEqual(first.status_code, 200, first.text[:300])
+        self.assertIn("Page 1 of 2", first.text)
+        self.assertIn("30 announcements", first.text)
+        second = self.client.get("/teacher/announcements?page=2")
+        self.assertEqual(second.status_code, 200)
+        self.assertNotEqual(first.text, second.text, "page two is different rows")

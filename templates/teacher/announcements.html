@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_pager.html" import pager %}
 
 {% block content %}
 <div class="container my-5">
@@ -133,6 +134,10 @@
                                 {% endfor %}
                             </tbody>
                         </table>
+                    {{ pager(page_window, total_pages, page, page_size) }}
+                    {% if total_pages > 1 %}
+                    <p class="text-center text-muted small mb-0">Page {{ page }} of {{ total_pages }} &middot; {{ announcement_total }} announcements</p>
+                    {% endif %}
                     </div>
                 </div>
             </div>

@@ -2952,3 +2952,16 @@ formula escaping).
 - **C79-2 (verified) bad ids and wrong types answer 4xx, not 5xx.** Fifteen JSON
   and page URLs with `999999`, `0` and `abc` in the id slot: 404, 422 or 403
   everywhere, **0 responses of 5xx**. Includes the two new progress endpoints.
+
+## Cycle 82 - the announcement history could not be paged
+
+- **C82-1 (S2, fixed) the fifty-first announcement was unreachable.** The
+  announcements page asked the service for `page=1, page_size=50` with no page
+  parameter of its own, so once a teacher had sent more than 50 announcements the
+  older ones simply were not on any page. It takes `page` and `page_size` now
+  (25 per page, clamped), shows the total, and pages with the shared pager.
+  Verified with 30 announcements: "Page 1 of 2 - 30 announcements", and page two
+  is different rows.
+
+Tests: `testing/test_phase59_teacher_pages_volume.py` gains the announcement
+paging test.

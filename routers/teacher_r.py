@@ -3339,6 +3339,10 @@ def view_announcements_page(
 
     request: Request,
 
+    page: int = 1,
+
+    page_size: int = 25,
+
     db: Session = Depends(database.get_db),
 
     current_user: models.User = Depends(auth.require_teacher)
@@ -3367,7 +3371,19 @@ def view_announcements_page(
 
 
 
-    announcements, _ = NotificationService.list_announcements(db, current_user, page=1, page_size=50)
+    # Paged, and the count is the whole history: the page used to ask for the
+    # first 50 and had no way to reach the fifty-first.
+    page = max(1, int(page or 1))
+
+    page_size = max(1, min(int(page_size or 25), 100))
+
+    announcements, announcement_total = NotificationService.list_announcements(
+        db, current_user, page=page, page_size=page_size
+    )
+
+    announcement_total = int(announcement_total or 0)
+
+    announcement_pages = max(1, (announcement_total + page_size - 1) // page_size)
 
 
 
@@ -3382,6 +3398,16 @@ def view_announcements_page(
         "user": current_user,
 
         "announcements": announcements,
+
+        "announcement_total": announcement_total,
+
+        "page": page,
+
+        "page_size": page_size,
+
+        "total_pages": announcement_pages,
+
+        "page_window": _page_window(page, announcement_pages),
 
         "groups_json": groups_json,
 
