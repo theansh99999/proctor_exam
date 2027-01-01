@@ -2901,3 +2901,13 @@ one pagination control per page and that the old container is gone.
   inline path.
 
 Tests: `testing/test_phase62_new_endpoint_scope.py`, 5 tests.
+
+### Full suite after cycle 78
+
+**78 of 78 modules run, 77 green.** The only red is
+`testing.test_postgres_staging`, which needs its own PostgreSQL URL and has
+failed that way all run. The suite now holds 78 modules, up from 70 at the start
+of the run, with the new ones covering the announcement job, the lifecycle
+fan-out and its job, the student null-window and pagination fixes, the teacher
+pages at volume, the ServiceNow export states and panel, and the scope of the new
+progress endpoints.
