@@ -2613,3 +2613,35 @@ Tests: `testing/test_phase57_student_null_window.py`, 4 tests - the dashboard,
 the notification feed and the performance page render with a null-window exam,
 and a windowed exam still sorts into upcoming and past. Full suite re-run for
 the student, dashboard and notification modules: green except the staging module.
+
+## Cycle 67 - the student pages, paged
+
+Cycle 66 found the student pages rendering every exam. They page now, with the
+summary kept separate from the rows.
+
+- **C67-1 (S3, fixed) the performance, practice-list and dashboard pages
+  rendered every exam.** The performance page built its summary and its detail
+  rows in one loop over every assigned exam, so paging the rows would have made
+  the counts change with the page. The computation is split: a summary pass over
+  every assigned exam (tests assigned / completed / missed / pending, total score
+  and total possible), then a rows pass over just the current page. The dashboard
+  pages its completed list (12 per page) while every count on the page still
+  covers all of it, and the practice list pages at 25.
+  Measured on the load database: with 200 exams the dashboard went **382.7 KB to
+  54.0 KB**, performance **439.4 KB to 74.6 KB** (26 rows including the header)
+  and the practice list **442.3 KB to 70.4 KB**, all still under 0.15 s. With 10
+  exams: dashboard 48.2 KB, performance 41.5 KB, practice list 37.2 KB, and no
+  pager at all, because one page is the whole list.
+  Checked visually in a real browser at both sizes: the 200-exam performance page
+  shows `TESTS ASSIGNED 202, COMPLETED 1, MISSED 200` above a 25-row table with a
+  pager, and the 10-exam page shows `10 / 0 / 10` above all 10 rows and no pager.
+  The 200-exam page also shows the cycle-66 fix working: a null-window exam reads
+  "No deadline" instead of taking the page down.
+- The pager is one shared macro (`templates/_pager.html`) so the student tables
+  match the teacher tables the cycle-46 pagination added.
+
+Tests: `testing/test_phase58_student_pagination.py`, 4 tests - the rows page
+while the summary counts all 40 exams, page two is different rows, the payload
+stays under 200 KB at `page_size=100`, the practice list pages, and the dashboard
+pages its completed list. Full suite 74/74 modules run, all green except the
+staging module that needs its own Postgres.

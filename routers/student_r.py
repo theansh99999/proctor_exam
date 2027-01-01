@@ -166,7 +166,7 @@ def get_student_notifications(db: Session = Depends(database.get_db), current_us
 
 @router.get("/dashboard", response_class=HTMLResponse)
 
-def dashboard(request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
+def dashboard(request: Request, page: int = 1, page_size: int = 12, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
 
     now = utc_now()
 
@@ -361,6 +361,12 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
 
 
 
+    # The completed list is the one that grows with the program; it is paged,
+    # while every count on the page still covers all of it.
+    past_total = len(past_exams)
+
+    past_rows, page, total_pages, page_window = _page_of(past_exams, page, page_size)
+
     return templates.TemplateResponse(request=request, name="student/dashboard.html", context={
 
         "user": current_user,
@@ -369,7 +375,17 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
 
         "upcoming_exams": upcoming_exams,
 
-        "past_exams": past_exams,
+        "past_exams": past_rows,
+
+        "past_total": past_total,
+
+        "page": page,
+
+        "page_size": max(1, min(int(page_size or 12), 100)),
+
+        "total_pages": total_pages,
+
+        "page_window": page_window,
 
         "total_attempted": total_attempted,
 
@@ -2543,9 +2559,37 @@ async def log_cheat_flag(
 
 
 
+def _page_window(page: int, total_pages: int, span: int = 2):
+    """The page numbers to show around the current one, None for a gap."""
+    if total_pages <= 1:
+        return []
+    pages = {1, total_pages}
+    for p in range(page - span, page + span + 1):
+        if 1 <= p <= total_pages:
+            pages.add(p)
+    window = []
+    previous = 0
+    for p in sorted(pages):
+        if previous and p - previous > 1:
+            window.append(None)
+        window.append(p)
+        previous = p
+    return window
+
+
+def _page_of(items, page, page_size):
+    """Clamp a page request and return (rows, page, total_pages, window)."""
+    total = len(items)
+    page_size = max(1, min(int(page_size or 25), 100))
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    page = max(1, min(int(page or 1), total_pages))
+    rows = items[(page - 1) * page_size: page * page_size]
+    return rows, page, total_pages, _page_window(page, total_pages)
+
+
 @router.get("/practice_list", response_class=HTMLResponse)
 
-def practice_list(request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
+def practice_list(request: Request, page: int = 1, page_size: int = 25, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
 
     group_memberships = db.query(models.GroupMember).filter(
 
@@ -2565,13 +2609,26 @@ def practice_list(request: Request, db: Session = Depends(database.get_db), curr
 
     practice_exams = [exam for exam in exams if exam.end_time and now > to_utc(exam.end_time)]
 
+    practice_exams.sort(key=lambda exam: exam.end_time, reverse=True)
 
+    # The list is paged; the count in the header still covers every past exam.
+    page_rows, page, total_pages, page_window = _page_of(practice_exams, page, page_size)
 
     return templates.TemplateResponse(request=request, name="student/practice_list.html", context={
 
         "user": current_user,
 
-        "practice_exams": practice_exams
+        "practice_exams": page_rows,
+
+        "practice_total": len(practice_exams),
+
+        "page": page,
+
+        "page_size": max(1, min(int(page_size or 25), 100)),
+
+        "total_pages": total_pages,
+
+        "page_window": page_window,
 
     })
 
@@ -2579,7 +2636,7 @@ def practice_list(request: Request, db: Session = Depends(database.get_db), curr
 
 @router.get("/performance", response_class=HTMLResponse)
 
-def student_performance(request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
+def student_performance(request: Request, page: int = 1, page_size: int = 25, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
 
     # Find all groups the student belongs to
 
@@ -2655,31 +2712,15 @@ def student_performance(request: Request, db: Session = Depends(database.get_db)
 
 
 
-    exam_details = []
-
-    tests_taken = 0
-
-    tests_missed = 0
-
-    tests_pending = 0
-
-    total_score = 0.0
-
-    total_possible_score = 0.0
-
-
-
-    for exam in assigned_exams:
-
+    def _exam_result(exam):
+        """One exam's status and marks. Shared by the summary and the rows."""
         sub = sub_map.get(exam.id)
 
         questions = questions_by_exam.get(exam.id, [])  # No query - already batch loaded!
 
-        exam_max_marks = calculate_exam_max_marks(questions, exam.default_marks)  # Using helper function
+        exam_max_marks = calculate_exam_max_marks(questions, exam.default_marks)
 
         q_marks_map = {q.id: (q.marks if q.marks is not None else exam.default_marks) for q in questions}
-
-
 
         status = "pending"
 
@@ -2688,8 +2729,6 @@ def student_performance(request: Request, db: Session = Depends(database.get_db)
         if sub:
 
             status = "taken"
-
-            tests_taken += 1
 
             answers = answers_by_submission.get(sub.id, [])  # No query - already batch loaded!
 
@@ -2711,13 +2750,39 @@ def student_performance(request: Request, db: Session = Depends(database.get_db)
 
             obtained_marks = max(obtained_marks, 0.0)
 
+        elif exam.end_time and now > to_utc(exam.end_time):
+
+            status = "missed"
+
+        return sub, questions, status, exam_max_marks, round(obtained_marks, 2)
+
+
+
+    # The summary covers every assigned exam; only the detail rows are paged, so
+    # the counts and the average do not change with the page.
+    tests_taken = 0
+
+    tests_missed = 0
+
+    tests_pending = 0
+
+    total_score = 0.0
+
+    total_possible_score = 0.0
+
+    for exam in assigned_exams:
+
+        sub, questions, status, exam_max_marks, obtained_marks = _exam_result(exam)
+
+        if status == "taken":
+
+            tests_taken += 1
+
             total_score += obtained_marks
 
             total_possible_score += exam_max_marks
 
-        elif exam.end_time and now > to_utc(exam.end_time):
-
-            status = "missed"
+        elif status == "missed":
 
             tests_missed += 1
 
@@ -2726,6 +2791,14 @@ def student_performance(request: Request, db: Session = Depends(database.get_db)
             tests_pending += 1
 
 
+
+    page_rows, page, total_pages, page_window = _page_of(assigned_exams, page, page_size)
+
+    exam_details = []
+
+    for exam in page_rows:
+
+        sub, questions, status, exam_max_marks, obtained_marks = _exam_result(exam)
 
         exam_details.append({
 
@@ -2739,7 +2812,7 @@ def student_performance(request: Request, db: Session = Depends(database.get_db)
 
             "questions_count": len(questions),
 
-            "obtained_marks": round(obtained_marks, 2)
+            "obtained_marks": obtained_marks
 
         })
 
@@ -2762,6 +2835,14 @@ def student_performance(request: Request, db: Session = Depends(database.get_db)
         "total_score": round(total_score, 2),
 
         "total_possible_score": round(total_possible_score, 2),
+
+        "page": page,
+
+        "page_size": max(1, min(int(page_size or 25), 100)),
+
+        "total_pages": total_pages,
+
+        "page_window": page_window,
 
     })
 
