@@ -1041,6 +1041,234 @@ class IntegrationService:
         return {"status": "failed", "message": sync_rec.last_error}
 
     # =========================================================================
+    # 3b. THE GENERAL EXPORT: ANY HTTPS ENDPOINT
+    # =========================================================================
+    @staticmethod
+    def _exec_config(db, provider_name: str, org_id):
+        cfg = IntegrationService.get_or_create_config(db, provider_name, org_id)
+        exec_config = {
+            "base_url": cfg.base_url,
+            "auth_type": cfg.auth_type,
+            "credentials": json.loads(cfg.encrypted_credentials) if cfg.encrypted_credentials else {},
+        }
+        if cfg.config_metadata:
+            try:
+                exec_config.update(json.loads(cfg.config_metadata))
+            except Exception:
+                pass
+        return cfg, exec_config
+
+    @staticmethod
+    def _result_items(db, exam, org_id: int, provider_name: str, force_resync: bool = False):
+        """The rows to push, and the sync record each one belongs to."""
+        items = []
+        for result_row in db.query(models.ExamResult).filter_by(exam_id=exam.id).all():
+            key = f"{provider_name}_{org_id}_result_{result_row.id}"
+            record = db.query(models.SyncRecord).filter_by(
+                integration_name=provider_name, idempotency_key=key).first()
+            if record is not None and record.status == "synced" and not force_resync:
+                continue
+            student = db.query(models.User).filter_by(id=result_row.student_id).first()
+            items.append({
+                "result_id": result_row.id,
+                "student_id": result_row.student_id,
+                "student_email": student.email if student else "",
+                "student_name": student.name if student else "",
+                "exam_id": exam.id,
+                "exam_title": exam.title,
+                "score": result_row.marks_obtained,
+                "total_marks": result_row.total_marks,
+                "percentage": result_row.percentage,
+                "pass_fail_status": result_row.pass_fail_status,
+                "submission_timestamp": to_utc_iso(result_row.submission_timestamp) if result_row.submission_timestamp else "",
+                "_sync_rec": record,
+                "_idemp_key": key,
+            })
+        return items
+
+    @staticmethod
+    def export_results_to(db: Session, provider_name: str, exam_id: int, current_user: models.User,
+                          dry_run: bool = False, force_resync: bool = False) -> Dict[str, Any]:
+        """Send one assessment's results to any configured endpoint.
+
+        Same shape as the ServiceNow path: one `SyncRecord` per result keyed by
+        `{provider}_{org}_result_{id}`, so a second export sends nothing twice, a
+        failure is a row the retry endpoint can pick up, and the panel shows the
+        same states.
+        """
+        if not is_examiner_or_admin(current_user):
+            raise HTTPException(status_code=403, detail="Only examiners can export results.")
+        exam = db.query(models.Exam).filter_by(id=exam_id).first()
+        if not exam:
+            raise HTTPException(status_code=404, detail="Assessment not found.")
+        if (not is_super_admin(current_user) and current_user.organization_id
+                and exam.organization_id and current_user.organization_id != exam.organization_id):
+            raise HTTPException(status_code=403, detail="Not authorized to export another organization's assessment.")
+        try:
+            provider = get_provider(provider_name)
+        except KeyError:
+            raise HTTPException(status_code=400, detail=f"Unknown export provider '{provider_name}'.")
+
+        org_id = exam.organization_id or current_user.organization_id
+        cfg, exec_config = IntegrationService._exec_config(db, provider_name, org_id)
+        if not cfg.is_enabled:
+            raise HTTPException(status_code=400, detail="This export is turned off. Enable it first.")
+        if not cfg.base_url:
+            raise HTTPException(status_code=400, detail="Set the endpoint URL first.")
+
+        items = IntegrationService._result_items(db, exam, org_id, provider_name, force_resync)
+
+        if dry_run:
+            probe_config = dict(exec_config)
+            probe_config["dry_run"] = True
+            probe = provider.test_connection(probe_config)
+            return {
+                "status": "dry_run",
+                "endpoint": cfg.base_url,
+                "would_send": len(items),
+                "result": probe,
+            }
+
+        if not items:
+            return {"status": "success", "records_synced": 0, "records_failed": 0, "message": "Nothing new to send."}
+
+        payload = [{k: v for k, v in item.items() if not k.startswith("_")} for item in items]
+        synced = 0
+        failed = 0
+        try:
+            outcomes = provider.sync_results(payload, exec_config) or {}
+            external_ids = outcomes.get("external_ids") or {}
+        except Exception as exc:
+            for item in items:
+                record = item["_sync_rec"]
+                if record is None:
+                    record = models.SyncRecord(
+                        integration_name=provider_name, organization_id=org_id,
+                        entity_type="result", entity_id=item["result_id"],
+                        idempotency_key=item["_idemp_key"], status="failed",
+                        last_error=str(exc)[:500],
+                    )
+                    db.add(record)
+                else:
+                    record.status = "failed"
+                    record.last_error = str(exc)[:500]
+                    record.last_attempt_at = utc_now()
+                failed += 1
+            cfg.last_synced_at = utc_now()
+            db.commit()
+            return {"status": "failed", "records_synced": 0, "records_failed": failed,
+                    "message": str(exc)[:300]}
+
+        for item in items:
+            record = item["_sync_rec"]
+            external_id = external_ids.get(str(item["result_id"]))
+            clean = {k: v for k, v in item.items() if not k.startswith("_")}
+            if record is None:
+                record = models.SyncRecord(
+                    integration_name=provider_name, organization_id=org_id,
+                    entity_type="result", entity_id=item["result_id"],
+                    idempotency_key=item["_idemp_key"],
+                )
+                db.add(record)
+            if external_id:
+                record.status = "synced"
+                record.external_reference_id = str(external_id)
+                record.last_error = None
+                record.synced_payload = json.dumps(clean)
+                synced += 1
+            else:
+                record.status = "failed"
+                record.last_error = "The endpoint did not confirm the record."
+                failed += 1
+            record.last_attempt_at = utc_now()
+        cfg.last_synced_at = utc_now()
+        db.commit()
+        status = "success" if failed == 0 else ("partial_success" if synced else "failed")
+        return {"status": status, "records_synced": synced, "records_failed": failed}
+
+    @staticmethod
+    def import_results_from(db: Session, provider_name: str, exam_id: int, current_user: models.User) -> Dict[str, Any]:
+        """Read records back from the endpoint and apply them to this assessment.
+
+        A row is matched on the external id when it carries one, otherwise on the
+        candidate's email; a row that matches nothing is reported, never guessed
+        onto a candidate.
+        """
+        if not is_examiner_or_admin(current_user):
+            raise HTTPException(status_code=403, detail="Only examiners can import results.")
+        exam = db.query(models.Exam).filter_by(id=exam_id).first()
+        if not exam:
+            raise HTTPException(status_code=404, detail="Assessment not found.")
+        if (not is_super_admin(current_user) and current_user.organization_id
+                and exam.organization_id and current_user.organization_id != exam.organization_id):
+            raise HTTPException(status_code=403, detail="Not authorized to import another organization's assessment.")
+        try:
+            provider = get_provider(provider_name)
+        except KeyError:
+            raise HTTPException(status_code=400, detail=f"Unknown export provider '{provider_name}'.")
+        if not hasattr(provider, "fetch_results"):
+            raise HTTPException(status_code=400, detail="This provider cannot be read back from.")
+        org_id = exam.organization_id or current_user.organization_id
+        cfg, exec_config = IntegrationService._exec_config(db, provider_name, org_id)
+        if not cfg.is_enabled or not cfg.base_url:
+            raise HTTPException(status_code=400, detail="Set the endpoint URL and enable this export first.")
+
+        mapping = {}
+        if cfg.config_metadata:
+            try:
+                mapping = (json.loads(cfg.config_metadata) or {}).get("field_mapping") or {}
+            except Exception:
+                mapping = {}
+        # The export mapping is source -> target; reading back runs it the other way.
+        incoming = {target: source for source, target in (mapping or {}).items()} or {}
+
+        rows = provider.fetch_results(exec_config)
+        results_by_student = {
+            row.student_id: row for row in db.query(models.ExamResult).filter_by(exam_id=exam.id).all()
+        }
+        students_by_email = {
+            (user.email or "").lower(): user.id
+            for user in db.query(models.User).filter(models.User.id.in_([r.student_id for r in results_by_student.values()])).all()
+        } if results_by_student else {}
+
+        updated = 0
+        unmatched = []
+        for row in rows:
+            def _field(name, default=None):
+                source = incoming.get(name, name)
+                return row.get(source, default)
+
+            student_id = _field("student_id")
+            email = (_field("student_email") or "").lower()
+            result_row = None
+            if student_id is not None:
+                try:
+                    result_row = results_by_student.get(int(student_id))
+                except (TypeError, ValueError):
+                    result_row = None
+            if result_row is None and email:
+                result_row = results_by_student.get(students_by_email.get(email))
+            if result_row is None:
+                unmatched.append(email or str(student_id))
+                continue
+            changed = False
+            for field, setter in (("score", "marks_obtained"), ("total_marks", "total_marks"),
+                                  ("percentage", "percentage"), ("pass_fail_status", "pass_fail_status")):
+                value = _field(field)
+                if value is None or value == "":
+                    continue
+                try:
+                    setattr(result_row, setter, value if field == "pass_fail_status" else float(value))
+                    changed = True
+                except (TypeError, ValueError):
+                    continue
+            if changed:
+                updated += 1
+        db.commit()
+        return {"status": "success", "records_read": len(rows), "updated": updated,
+                "unmatched": unmatched[:10], "unmatched_count": len(unmatched)}
+
+    # =========================================================================
     # 4. SANITIZED AUDIT LOGGING
     # =========================================================================
     @staticmethod

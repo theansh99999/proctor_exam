@@ -3011,3 +3011,26 @@ the exam gets 404, and ending nothing says so.
 
 Tests: `testing/test_phase60_servicenow_states.py` (retry test rewritten to use a
 recording provider); the phase-8, phase-33 and panel modules still pass.
+
+## Cycle 85 - the general export: any endpoint, not just ServiceNow
+
+- **C85-1 (S2, feature) results could only go to ServiceNow.** A new
+  `custom_export` provider sends one assessment's results to any HTTPS endpoint
+  the teacher configures - method, headers, bearer/basic/api-key auth, JSON or
+  CSV, and a field mapping that decides exactly which fields leave the building -
+  and reads records back from the same URL for an import. It reuses the
+  framework ServiceNow already uses: the same `SyncRecord` rows keyed
+  `{provider}_{org}_result_{id}`, the same idempotency (a second export sends
+  nothing), the same retry endpoint, and the same panel states. Plain http is
+  refused outside the test harness, because this URL is a teacher-supplied
+  outbound request from our server.
+- **C85-2 (S3) the import never guesses a candidate.** A row is matched on the
+  external id when it carries one, otherwise on the candidate's email; anything
+  that matches nothing is reported back as unmatched rather than applied.
+
+Tests: `testing/test_phase65_custom_export.py`, 8 tests against a real local HTTP
+server - only mapped fields go out, the mapped JSON and the CSV body, a second
+export sends nothing, a dry run sends one sample row flagged
+`X-ExamProctor-Dry-Run` and writes no records, a failing endpoint records the
+error, the import updates matched results and reports unmatched rows, and another
+organization's teacher gets 403 with nothing sent.
