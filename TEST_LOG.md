@@ -2534,3 +2534,52 @@ instead of ~8 minutes. It could become a background job like the release
 fan-out and announcements, which would make the request instant; that needs the
 fan-out table to carry an event type and payload (another migration), so it is
 not in this cycle.
+
+## Cycle 65 - publishing is a job
+
+Cycle 64 made the publish notification cheap (16 s for 10,000 instead of eight
+minutes) but the teacher still waited on it. Releases and announcements already
+answer at once and let the worker deliver, so publishing now does the same.
+
+- **C65-1 (S2, fixed) publishing to a cohort blocked the request.** Above
+  `fanout.SMALL_COHORT_LIMIT` (100) `trigger_assessment_lifecycle_event` writes
+  one `notification_fanout_jobs` row of kind "lifecycle" carrying the event and
+  its parameters, and returns; the worker drains it in chunks of 100 through
+  `send_bulk_lifecycle_events`, keeping the
+  `assessment_published:<exam>:<candidate>` idempotency keys. A class still goes
+  out inside the request, exactly as before.
+  Measured over HTTP on the 10,000-candidate exam against the local SMTP sink:
+  **POST /api/v1/assessments/{id}/publish returned 200 in 0.29 s** (16.4 s when
+  it was inline, roughly eight minutes before cycle 64), the worker delivered
+  **10,000 messages over 100 connections with 0 duplicates in 27.4 s**, and
+  `publish_status` climbed `1000 / 10000` ... `10000 / 10000` and finished
+  `done`. 10,000 notifications and 30,000 delivery logs written, one per
+  candidate.
+- **C65-2 (S3, fixed) no way to see how far a publish notification had got.**
+  `GET /api/v1/assessments/{id}/publish_status` returns the latest lifecycle
+  job for the exam (status, totals, processed, notified, skipped, percent,
+  event_type) scoped to the caller's organization, and answers `no_job` for a
+  class whose notification went out with the request.
+- **C65-3 (S3, fixed) the fan-out table could not describe a lifecycle job.**
+  Additive migration `migrations/migrate_phase17_fanout_lifecycle.py` adds
+  `event_type` and `payload`, registered in the runner, idempotent, verified on
+  the populated load database (10,252 users, 10,000 submissions, 115,000 flags:
+  columns added, every count unchanged, a second run added nothing). Existing
+  rows keep NULL and are still read as result releases.
+
+Tests: `testing/test_phase56_lifecycle_job.py`, 6 tests - a cohort queues a job
+and sends nothing in the request, the worker delivers and reports progress, an
+interrupted delivery resumes without repeating a send, a second publish sends
+nothing, a class of 20 is still delivered inline, and the status endpoint
+reports the job then `no_job`. `testing/test_phase55_lifecycle_fanout.py` was
+updated for the new threshold (100 is inline, above it is a job). Re-ran the
+notification, assessment, dashboard, route-regression, query-count, import and
+fan-out modules: all green except the staging module that needs its own
+Postgres.
+
+Note for the next measurement: a leftover announcement job from the browser
+test resumed in the worker during the first publish measurement and sent its
+remaining 5,250 emails, which is why that run's sink showed 15,250 messages.
+The lifecycle job itself was exactly once (10,000 rows, 30,000 logs); the clean
+re-run above is the number to quote. Resuming a half-finished job is the
+behaviour we want, but a shared sink makes a measurement noisy.

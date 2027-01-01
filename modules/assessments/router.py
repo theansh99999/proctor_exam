@@ -331,6 +331,38 @@ def publish_assessment(
         message="Assessment published successfully"
     )
 
+# ── 6b. Lifecycle: how far the publish notification got ────────────────────────
+@router.get("/{assessment_id}/publish_status", status_code=status.HTTP_200_OK)
+def publish_status(
+    assessment_id: int,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_auth_api)
+):
+    """Progress of the notification a publish sent to the cohort.
+
+    A class goes out inside the publish request, so there is no job and this
+    answers "done". A cohort is a job the worker delivers; this reports how far
+    it has got, scoped to the caller's organization.
+    """
+    exam = AssessmentService.get_assessment(db, assessment_id, current_user)
+    from modules.notifications import fanout
+
+    job = (
+        db.query(models.NotificationFanoutJob)
+        .filter(
+            models.NotificationFanoutJob.exam_id == exam.id,
+            models.NotificationFanoutJob.kind == "lifecycle",
+        )
+        .order_by(models.NotificationFanoutJob.id.desc())
+        .first()
+    )
+    if job is None:
+        return success_response(
+            data={"status": "no_job", "exam_id": exam.id, "percent": 100},
+            message="This assessment's notification went out with the request."
+        )
+    return success_response(data=fanout.status_payload(job), message="Notification progress")
+
 # ── 7. Lifecycle: Schedule Assessment ──────────────────────────────────────────
 @router.post("/{assessment_id}/schedule", status_code=status.HTTP_200_OK)
 def schedule_assessment(

@@ -20,6 +20,7 @@ os.environ["TESTING"] = "1"
 import unittest
 
 import auth, models
+from modules.notifications import fanout
 from modules.notifications.service import NotificationService
 from testing.smtp_sink import SMTPSink
 from testing.test_db import init_test_db, TestingSessionLocal, engine
@@ -90,15 +91,18 @@ class LifecycleCase(unittest.TestCase):
 
 class TestLifecycleFanout(LifecycleCase):
     def test_one_connection_per_chunk(self):
-        self._candidates(250)
+        # At the small-cohort limit the delivery is still inline; above it the
+        # publish becomes a job (test_phase56_lifecycle_job covers that path).
+        self._candidates(fanout.SMALL_COHORT_LIMIT)
         delivered = NotificationService.trigger_assessment_lifecycle_event(
             self.db, "assessment_published", self.exam.id)
-        self.assertEqual(delivered, 250)
-        self.assertEqual(self.sink.messages, 250)
-        self.assertEqual(self.sink.connections, 3, "250 candidates is three chunks of 100")
+        self.assertEqual(delivered, fanout.SMALL_COHORT_LIMIT)
+        self.assertEqual(self.sink.messages, fanout.SMALL_COHORT_LIMIT)
+        self.assertEqual(self.sink.connections, 1, "100 candidates is one chunk")
         self.assertEqual(
             self.db.query(models.Notification).filter(
-                models.Notification.event_type == "assessment_published").count(), 250)
+                models.Notification.event_type == "assessment_published").count(),
+            fanout.SMALL_COHORT_LIMIT)
 
     def test_a_candidate_with_every_channel_off_is_skipped(self):
         ids = self._candidates(3)

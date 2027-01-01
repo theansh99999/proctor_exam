@@ -83,6 +83,32 @@ def enqueue_announcement(db, announcement, candidate_ids, teacher) -> "models.No
     return job
 
 
+def enqueue_lifecycle(db, exam, event_type, candidate_ids, extra_params=None, teacher=None) -> "models.NotificationFanoutJob":
+    """Queue one assessment lifecycle notification for a cohort."""
+    import json
+
+    ids = sorted({int(cid) for cid in candidate_ids})
+    job = models.NotificationFanoutJob(
+        kind="lifecycle",
+        exam_id=exam.id,
+        event_type=event_type,
+        payload=json.dumps(extra_params or {}),
+        teacher_id=getattr(teacher, "id", None) or getattr(exam, "creator_id", None),
+        organization_id=getattr(exam, "organization_id", None),
+        status="queued",
+        total_candidates=len(ids),
+        processed_candidates=0,
+        notified=0,
+        skipped=0,
+        cursor_student_id=0,
+        recipient_ids=json.dumps(ids),
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return job
+
+
 def send_small_cohort(db, exam, candidate_ids) -> Dict[str, int]:
     """Send the notifications inline for a cohort small enough to wait for."""
     from modules.notifications.service import NotificationService
@@ -159,6 +185,8 @@ def run_job(db, job, max_chunks: Optional[int] = None) -> "models.NotificationFa
 
     if (job.kind or "result_release") == "announcement":
         return _run_announcement_job(db, job, max_chunks=max_chunks)
+    if job.kind == "lifecycle":
+        return _run_lifecycle_job(db, job, max_chunks=max_chunks)
 
     exam = db.query(models.Exam).filter_by(id=job.exam_id).first()
     if exam is None:
@@ -222,6 +250,8 @@ def status_payload(job) -> Dict[str, Any]:
     processed = job.processed_candidates or 0
     return {
         "job_id": job.id,
+        "kind": job.kind or "result_release",
+        "event_type": job.event_type,
         "exam_id": job.exam_id,
         "status": job.status,
         "total_candidates": total,
@@ -280,5 +310,64 @@ def _run_announcement_job(db, job, max_chunks=None) -> "models.NotificationFanou
     job.finished_at = utc_now()
     db.commit()
     announcement.status = "sent"
+    db.commit()
+    return job
+
+
+def _run_lifecycle_job(db, job, max_chunks=None) -> "models.NotificationFanoutJob":
+    """Deliver one assessment lifecycle notification, in chunks."""
+    import json
+
+    from modules.notifications.service import NotificationService
+
+    exam = db.query(models.Exam).filter_by(id=job.exam_id).first()
+    if exam is None:
+        job.status = "failed"
+        job.error_message = "The assessment for this notification no longer exists."
+        job.finished_at = utc_now()
+        db.commit()
+        return job
+
+    try:
+        extra_params = json.loads(job.payload or "{}")
+    except ValueError:
+        extra_params = {}
+    recipient_ids = sorted(json.loads(job.recipient_ids or "[]"))
+    event_type = job.event_type or "assessment_published"
+
+    job.status = "running"
+    db.commit()
+
+    chunks = 0
+    while True:
+        batch = [cid for cid in recipient_ids if cid > (job.cursor_student_id or 0)][:CHUNK_SIZE]
+        if not batch:
+            break
+        try:
+            result = NotificationService.send_bulk_lifecycle_events(
+                db,
+                event_type=event_type,
+                exam_id=job.exam_id,
+                candidate_ids=batch,
+                extra_params=extra_params,
+                chunk_size=CHUNK_SIZE,
+            )
+            job.notified = (job.notified or 0) + int(result.get("notified", 0))
+            job.skipped = (job.skipped or 0) + int(result.get("skipped", 0))
+        except Exception as exc:  # one chunk must not stop the cohort
+            logger.warning("[FANOUT] lifecycle chunk failed for exam %s: %s", job.exam_id, exc)
+            job.skipped = (job.skipped or 0) + len(batch)
+        job.cursor_student_id = batch[-1]
+        job.processed_candidates = (job.processed_candidates or 0) + len(batch)
+        job.updated_at = utc_now()
+        chunks += 1
+        if max_chunks is not None and chunks >= max_chunks:
+            job.status = "queued"
+            db.commit()
+            return job
+        db.commit()
+
+    job.status = "done"
+    job.finished_at = utc_now()
     db.commit()
     return job

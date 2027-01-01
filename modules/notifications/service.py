@@ -807,6 +807,24 @@ class NotificationService:
         if exam.end_time:
             params["end_time"] = to_utc_iso(exam.end_time)
 
+        # A cohort is a job: the teacher's request must not wait on 10,000
+        # emails. A class still goes out inside the request.
+        from modules.notifications import fanout
+
+        if len(candidate_ids) > fanout.SMALL_COHORT_LIMIT:
+            fanout.enqueue_lifecycle(
+                db,
+                exam,
+                event_type,
+                candidate_ids,
+                extra_params={
+                    key: value
+                    for key, value in params.items()
+                    if key not in ("exam_title", "action_url")
+                },
+            )
+            return 0
+
         # A cohort is sent in chunks: one recipient lookup, one preference
         # lookup, one delivery-log lookup and one SMTP connection per 100
         # candidates instead of one of each per candidate.

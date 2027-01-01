@@ -1538,6 +1538,13 @@ class NotificationFanoutJob(Base):
     # results are, so the list travels with the job.
     recipient_ids = Column(Text, nullable=True)
 
+    # A lifecycle job (an assessment published, rescheduled or cancelled) keeps
+    # the event and the event's own parameters, so the worker sends the same
+    # words the request would have sent.
+    event_type = Column(String(50), nullable=True)
+
+    payload = Column(Text, nullable=True)
+
     total_candidates = Column(Integer, default=0)
 
     processed_candidates = Column(Integer, default=0)
