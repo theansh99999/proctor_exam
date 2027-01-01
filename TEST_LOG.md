@@ -2833,3 +2833,21 @@ become out of date rather than a regression.
   without creating a second one for the same result.
 
 Tests: `testing/test_phase60_servicenow_states.py`, 4 tests.
+
+## Cycle 75 - the practice flow and the live monitor, driven for real
+
+- **C75-1 (verified) the practice flow works end to end in a browser.** A
+  candidate opens `/student/practice_list` (25 practice cards on the 10k data),
+  opens one, submits, and lands on the practice results page: "Practice Mode -
+  Score not recorded", score / total / pass marks, the answer review, Retry
+  Practice and Back to Dashboard. No page errors, no 500s in the app log.
+  One wording edge worth a look: the load exam carries no questions, so the page
+  reads "Would Have Passed" with 0.0 of 0.0 - a zero-mark practice exam always
+  "passes". Logged as a decision, not changed.
+- **C75-2 (verified) the exam monitor updates over a real websocket.** The page
+  loaded in 1.1 s for a 30-candidate exam and a real browser kept it open while
+  the candidates submitted. **30 submissions in 2.1 s** (about 0.17 s each, six
+  at a time) all arrived: the live totals went 0 to 30, the pass count 0 to 30,
+  and the table 1 row to 30, with no page errors and no console errors. The
+  single-submission run earlier in the same harness showed the same (0 to 1 with
+  the row reading "Mon 0 NEW UPDATE 1 Passed").
