@@ -117,9 +117,11 @@
                                         <small class="text-muted">{{ a.created_at.strftime('%b %d, %Y %I:%M %p') }}</small>
                                     </td>
                                     <td class="text-end pe-4">
-                                        <span class="badge bg-success-subtle text-success border">
+                                        <span class="badge bg-success-subtle text-success border js-ann-status"
+                                              data-announcement-id="{{ a.id }}">
                                             {{ a.status|upper }}
                                         </span>
+                                        <div class="small text-muted js-ann-progress" data-announcement-id="{{ a.id }}"></div>
                                     </td>
                                 </tr>
                                 {% else %}
@@ -164,5 +166,55 @@ function handleTargetTypeChange() {
         select.innerHTML = examsData.map(e => `<option value="${e.id}">${e.title}</option>`).join('');
     }
 }
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // A large announcement is delivered by the worker; follow it until it is
+    // done so the row shows "SENDING 400 / 10,250" rather than a stale badge.
+    async function pollAnnouncement(announcementId, badge, progress) {
+        try {
+            const res = await fetch('/teacher/api/announcements/' + announcementId + '/delivery_status',
+                { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) return true;
+            const body = await res.json();
+            if (body.status === 'none') return true;
+            if (body.status === 'done' || body.status === 'sent') {
+                badge.className = 'badge bg-success-subtle text-success border js-ann-status';
+                badge.innerText = 'SENT';
+                progress.innerText = (body.notified || 0) + ' delivered'
+                    + (body.skipped ? (', ' + body.skipped + ' skipped') : '');
+                return true;
+            }
+            if (body.status === 'failed') {
+                badge.className = 'badge bg-danger-subtle text-danger border js-ann-status';
+                badge.innerText = 'FAILED';
+                progress.innerText = body.error_message || '';
+                return true;
+            }
+            badge.className = 'badge bg-warning-subtle text-warning border js-ann-status';
+            badge.innerText = 'SENDING';
+            progress.innerText = (body.processed_candidates || 0) + ' / ' + (body.total_candidates || 0);
+            return false;
+        } catch (e) {
+            return true;
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        const badges = Array.from(document.querySelectorAll('.js-ann-status'));
+        for (const badge of badges) {
+            const id = badge.getAttribute('data-announcement-id');
+            const progress = document.querySelector('.js-ann-progress[data-announcement-id="' + id + '"]');
+            if (!id || !progress) continue;
+            if (!['SENDING', 'QUEUED', 'RUNNING'].includes(badge.innerText.trim().toUpperCase())) continue;
+            for (let i = 0; i < 300; i++) {
+                const finished = await pollAnnouncement(id, badge, progress);
+                if (finished) break;
+                await new Promise(r => setTimeout(r, 2000));
+            }
+        }
+    });
 </script>
 {% endblock %}

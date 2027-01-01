@@ -1519,13 +1519,24 @@ class NotificationFanoutJob(Base):
 
     id = Column(Integer, primary_key=True, index=True)
 
-    exam_id = Column(Integer, ForeignKey("exams.id", ondelete="CASCADE"), nullable=False, index=True)
+    # Null for an announcement job: its recipients are in recipient_ids, not in
+    # the exam's results.
+    exam_id = Column(Integer, ForeignKey("exams.id", ondelete="CASCADE"), nullable=True, index=True)
 
     teacher_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True)
 
     status = Column(String(20), default="queued", index=True)  # queued, running, done, failed
+
+    # What is being sent: a result release for an exam, or an announcement.
+    kind = Column(String(20), default="result_release", index=True)
+
+    announcement_id = Column(Integer, ForeignKey("announcements.id", ondelete="CASCADE"), nullable=True, index=True)
+
+    # Announcement recipients are not derivable from a table the way an exam's
+    # results are, so the list travels with the job.
+    recipient_ids = Column(Text, nullable=True)
 
     total_candidates = Column(Integer, default=0)
 

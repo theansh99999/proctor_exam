@@ -2426,3 +2426,58 @@ Tests: `testing/test_phase54_announcement_batching.py`, 5 tests - one connection
 per chunk, an opt-out is skipped, a second delivery sends nothing, in-app only
 opens no connection, and the words match the single-recipient path. Full suite
 70/70 green except the staging module that needs its own Postgres.
+
+## Cycle 63 - the announcement as a background job
+
+Cycle 62 made the announcement loop cheap enough to finish, but it still ran
+inside the teacher's POST: at 10,250 candidates the request that used to take
+over two minutes now took roughly fifteen seconds of blocking, with the browser
+tab frozen and no feedback. The result release already had the answer - queue a
+job, answer at once, let the worker deliver - so announcements now use the same
+table and the same worker.
+
+- **C63-1 (S2, fixed) an announcement to a big cohort blocked the request.**
+  `send_announcement` now counts candidates first: up to `fanout.SMALL_COHORT_LIMIT`
+  (100) it delivers inline exactly as before, and above that it writes one
+  `notification_fanout_jobs` row (`kind="announcement"`, `announcement_id`, the
+  candidate ids in `recipient_ids`), marks the announcement `sending` and
+  returns. The worker's `process_notification_fanouts` cycle drains it in chunks
+  of 100 through `send_bulk_announcement`, so the batching from cycle 62 is what
+  the worker uses; it keeps the `announcement:<id>:<candidate>` idempotency keys,
+  so a re-run or a resume after a killed worker sends nothing twice. When the
+  last chunk lands the announcement flips to `sent`.
+  Measured against the local SMTP sink on the 10,250-member load group:
+  **POST returned in 0.42 s** (HTTP harness) / **1.40 s** (real browser, including
+  the page reload), the worker delivered **10,250 messages over 103 connections**
+  in **27.5 s**, **10,250 unique recipients, 0 duplicates**, and the browser
+  showed a `SENDING` badge with `1000 / 10250` climbing to `10250 / 10250`.
+- **C63-2 (S3, fixed) no way to see how far a delivery had got.**
+  `GET /teacher/api/announcements/{id}/delivery_status` returns status, totals,
+  processed, notified, skipped and a percent, scoped to the caller's
+  organization. A small announcement reports itself done from the announcement
+  row, so the page's poll works for both paths. The announcements page polls it
+  while a row is `sending` and shows the count under the badge.
+- **C63-3 (S3, fixed) the fan-out table could not hold an announcement.**
+  `notification_fanout_jobs.exam_id` was `NOT NULL`, which an announcement job
+  cannot satisfy - it has no exam. The column is now nullable in the model and
+  `migrations/migrate_phase16_fanout_kinds.py` drops the constraint (registered
+  in `run_migrations.py`, no-op on SQLite, idempotent: it checks the current
+  nullability before altering). Verified on the populated load database
+  (10,252 users, 10,000 submissions, 115,000 flags): the column went from
+  `NOT NULL` to nullable, an announcement row with `exam_id IS NULL` inserted,
+  the existing rows and counts unchanged, and a second run added nothing.
+
+Tests: `testing/test_phase54_announcement_batching.py`, 10 tests - the five from
+cycle 62 plus a large announcement queues a job and sends nothing inside the
+request, the worker delivers and reports progress, an interrupted delivery
+resumes without repeating a send, a re-run sends nothing, and a 20-candidate
+announcement still finishes inside the request. Full suite 70/70 green except
+the staging module that needs its own Postgres.
+
+## Decision for Ansh
+
+Announcements now answer instantly above 100 candidates, but the progress count
+in the history table only refreshes while the page is open, and there is no
+"retry a failed announcement" button yet - the job row records `error_message`
+and the worker's stale sweep requeues a job whose worker died, so a retry is a
+matter of pressing broadcast again (the idempotency keys make that safe).

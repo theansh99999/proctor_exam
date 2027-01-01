@@ -1037,13 +1037,25 @@ class NotificationService:
             "action_url": "/dashboard"
         }
 
-        NotificationService.send_bulk_announcement(
-            db=db,
-            announcement=announcement,
-            candidate_ids=list(candidate_ids),
-            channels=channel_list,
-            organization_id=org_id,
-        )
+        # A class goes out here; a cohort becomes a job, so the teacher's request
+        # does not wait on 10,000 emails (cycle 62 measured that wait).
+        try:
+            from modules.notifications import fanout
+
+            if len(candidate_ids) > fanout.SMALL_COHORT_LIMIT:
+                announcement.status = "sending"
+                db.commit()
+                fanout.enqueue_announcement(db, announcement, candidate_ids, current_user)
+            else:
+                NotificationService.send_bulk_announcement(
+                    db=db,
+                    announcement=announcement,
+                    candidate_ids=list(candidate_ids),
+                    channels=channel_list,
+                    organization_id=org_id,
+                )
+        except Exception as exc:
+            print(f"[NOTIF_WARN] Could not dispatch announcement: {exc}")
 
         try:
             from modules.admin.service import AdminService

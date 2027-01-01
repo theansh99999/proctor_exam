@@ -58,6 +58,31 @@ def enqueue_result_release(db, exam, teacher, total_candidates: int) -> Optional
     return job
 
 
+def enqueue_announcement(db, announcement, candidate_ids, teacher) -> "models.NotificationFanoutJob":
+    """Queue the delivery of one announcement to a cohort."""
+    import json
+
+    ids = sorted({int(cid) for cid in candidate_ids})
+    job = models.NotificationFanoutJob(
+        kind="announcement",
+        announcement_id=announcement.id,
+        exam_id=None,
+        teacher_id=getattr(teacher, "id", None),
+        organization_id=getattr(announcement, "organization_id", None),
+        status="queued",
+        total_candidates=len(ids),
+        processed_candidates=0,
+        notified=0,
+        skipped=0,
+        cursor_student_id=0,
+        recipient_ids=json.dumps(ids),
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return job
+
+
 def send_small_cohort(db, exam, candidate_ids) -> Dict[str, int]:
     """Send the notifications inline for a cohort small enough to wait for."""
     from modules.notifications.service import NotificationService
@@ -132,6 +157,9 @@ def run_job(db, job, max_chunks: Optional[int] = None) -> "models.NotificationFa
     """
     from modules.notifications.service import NotificationService
 
+    if (job.kind or "result_release") == "announcement":
+        return _run_announcement_job(db, job, max_chunks=max_chunks)
+
     exam = db.query(models.Exam).filter_by(id=job.exam_id).first()
     if exam is None:
         job.status = "failed"
@@ -203,3 +231,54 @@ def status_payload(job) -> Dict[str, Any]:
         "percent": int(round((processed / total) * 100)) if total else 0,
         "error_message": job.error_message,
     }
+
+def _run_announcement_job(db, job, max_chunks=None) -> "models.NotificationFanoutJob":
+    """Deliver one announcement in chunks, from its stored recipient list."""
+    import json
+
+    from modules.notifications.service import NotificationService
+
+    announcement = db.query(models.Announcement).filter_by(id=job.announcement_id).first()
+    if announcement is None:
+        job.status = "failed"
+        job.error_message = "The announcement for this delivery no longer exists."
+        job.finished_at = utc_now()
+        db.commit()
+        return job
+
+    recipient_ids = sorted(json.loads(job.recipient_ids or "[]"))
+    channels = ["in_app", "email"] if announcement.channel == "both" else [announcement.channel]
+
+    job.status = "running"
+    db.commit()
+
+    chunks = 0
+    while True:
+        batch = [cid for cid in recipient_ids if cid > (job.cursor_student_id or 0)][:CHUNK_SIZE]
+        if not batch:
+            break
+        try:
+            result = NotificationService.send_bulk_announcement(
+                db, announcement, batch, channels, job.organization_id, chunk_size=CHUNK_SIZE
+            )
+            job.notified = (job.notified or 0) + int(result.get("notified", 0))
+            job.skipped = (job.skipped or 0) + int(result.get("skipped", 0))
+        except Exception as exc:  # one chunk must not stop the delivery
+            logger.warning("[FANOUT] announcement chunk failed for %s: %s", job.announcement_id, exc)
+            job.skipped = (job.skipped or 0) + len(batch)
+        job.cursor_student_id = batch[-1]
+        job.processed_candidates = (job.processed_candidates or 0) + len(batch)
+        job.updated_at = utc_now()
+        chunks += 1
+        if max_chunks is not None and chunks >= max_chunks:
+            job.status = "queued"
+            db.commit()
+            return job
+        db.commit()
+
+    job.status = "done"
+    job.finished_at = utc_now()
+    db.commit()
+    announcement.status = "sent"
+    db.commit()
+    return job

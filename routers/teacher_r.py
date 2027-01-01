@@ -3061,6 +3061,48 @@ def toggle_release_results_teacher(
     return RedirectResponse(url=f"/teacher/exam/{exam_id}/monitor", status_code=302)
 
 
+@router.get("/api/announcements/{announcement_id}/delivery_status")
+
+def announcement_delivery_status(
+    announcement_id: int,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_teacher)
+):
+    """Progress of one announcement's delivery.
+
+    A small announcement is delivered inside the request; a large one becomes a
+    job, and this is where the page asks how far it has got.
+    """
+    announcement = db.query(models.Announcement).filter_by(id=announcement_id).first()
+    if announcement is None:
+        raise HTTPException(status_code=404, detail="Announcement not found")
+    if (announcement.organization_id != current_user.organization_id
+            and current_user.role != "super_admin"):
+        raise HTTPException(status_code=403, detail="Not authorized")
+
+    job = (
+        db.query(models.NotificationFanoutJob)
+        .filter(models.NotificationFanoutJob.announcement_id == announcement_id)
+        .order_by(models.NotificationFanoutJob.id.desc())
+        .first()
+    )
+    if job is None:
+        return {
+            "status": "sent" if announcement.status == "sent" else announcement.status,
+            "total_candidates": announcement.recipient_count or 0,
+            "processed_candidates": announcement.recipient_count or 0,
+            "notified": announcement.recipient_count or 0,
+            "skipped": 0,
+            "percent": 100 if announcement.status == "sent" else 0,
+        }
+
+    from modules.notifications.fanout import status_payload
+
+    payload = status_payload(job)
+    payload["announcement_status"] = announcement.status
+    return payload
+
+
 @router.get("/api/exam/{exam_id}/release_status")
 
 def release_status(

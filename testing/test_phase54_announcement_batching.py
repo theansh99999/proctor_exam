@@ -17,6 +17,7 @@ import unittest
 from datetime import timedelta
 
 import auth, models
+from modules.background.worker import BackgroundWorker
 from modules.notifications.service import NotificationService
 from testing.smtp_sink import SMTPSink
 from testing.test_db import init_test_db, TestingSessionLocal
@@ -154,6 +155,121 @@ class TestAnnouncementBatching(AnnouncementCase):
         self.assertEqual(bulk.title, single.title)
         self.assertEqual(bulk.message, single.message)
         self.assertEqual(bulk.action_url, single.action_url)
+
+
+class TestLargeAnnouncementBecomesAJob(AnnouncementCase):
+    """Above the small-cohort limit the delivery leaves the request."""
+
+    def _large_announcement(self, count):
+        from modules.notifications import fanout
+        from modules.notifications.schemas import AnnouncementCreateRequest
+
+        ids = self._candidates(count)
+        req = AnnouncementCreateRequest(
+            title="Exam moved", content="The exam starts at 10am.",
+            target_type="group", target_id=self.group.id, channel="email",
+        )
+        announcement = NotificationService.send_announcement(self.db, req, self.teacher)
+        return announcement, ids
+
+    def test_the_request_queues_a_job_and_sends_nothing(self):
+        from modules.notifications import fanout
+
+        announcement, ids = self._large_announcement(fanout.SMALL_COHORT_LIMIT + 5)
+        jobs = self.db.query(models.NotificationFanoutJob).filter_by(
+            announcement_id=announcement.id).all()
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].kind, "announcement")
+        self.assertEqual(jobs[0].status, "queued")
+        self.assertEqual(jobs[0].total_candidates, fanout.SMALL_COHORT_LIMIT + 5)
+        self.db.refresh(announcement)
+        self.assertEqual(announcement.status, "sending")
+        self.assertEqual(self.sink.messages, 0, "the request must not send the emails itself")
+
+    def test_the_worker_delivers_and_reports_progress(self):
+        from modules.notifications import fanout
+
+        announcement, ids = self._large_announcement(fanout.SMALL_COHORT_LIMIT + 5)
+        BackgroundWorker(check_interval_seconds=60).process_notification_fanouts(self.db)
+        status = self.client_status(announcement.id)
+        self.assertEqual(status["status"], "done")
+        self.assertEqual(status["processed_candidates"], fanout.SMALL_COHORT_LIMIT + 5)
+        self.assertEqual(self.sink.messages, fanout.SMALL_COHORT_LIMIT + 5)
+        self.db.refresh(announcement)
+        self.assertEqual(announcement.status, "sent")
+
+    def test_an_interrupted_delivery_resumes(self):
+        from datetime import timedelta
+
+        from modules.notifications import fanout
+
+        announcement, ids = self._large_announcement(fanout.SMALL_COHORT_LIMIT + fanout.CHUNK_SIZE + 5)
+        job = fanout.claim_next_job(self.db)
+        fanout.run_job(self.db, job, max_chunks=1)
+        done_first = job.processed_candidates
+        self.assertEqual(done_first, fanout.CHUNK_SIZE)
+
+        job.status = "running"
+        job.updated_at = utc_now() - timedelta(minutes=30)
+        self.db.commit()
+        self.assertEqual(fanout.requeue_stale_jobs(self.db), 1)
+
+        BackgroundWorker(check_interval_seconds=60).process_notification_fanouts(self.db)
+        self.db.refresh(job)
+        self.assertEqual(job.status, "done")
+        self.assertEqual(job.processed_candidates, fanout.SMALL_COHORT_LIMIT + fanout.CHUNK_SIZE + 5)
+        self.assertEqual(
+            self.sink.messages, fanout.SMALL_COHORT_LIMIT + fanout.CHUNK_SIZE + 5,
+            "resuming must not send the first chunk twice",
+        )
+
+    def test_a_rerun_sends_nothing(self):
+        from modules.notifications import fanout
+
+        announcement, ids = self._large_announcement(fanout.SMALL_COHORT_LIMIT + 5)
+        BackgroundWorker(check_interval_seconds=60).process_notification_fanouts(self.db)
+        before = self.sink.messages
+        job = self.db.query(models.NotificationFanoutJob).filter_by(
+            announcement_id=announcement.id).first()
+        job.status = "queued"
+        job.cursor_student_id = 0
+        job.processed_candidates = 0
+        self.db.commit()
+        BackgroundWorker(check_interval_seconds=60).process_notification_fanouts(self.db)
+        self.assertEqual(self.sink.messages, before, "a re-run must not send duplicates")
+
+    def client_status(self, announcement_id):
+        from fastapi.testclient import TestClient
+        from main import app
+
+        client = TestClient(app)
+        headers = {"Authorization": f"Bearer {auth.create_access_token({'sub': self.teacher.email})}"}
+        response = client.get(f"/teacher/api/announcements/{announcement_id}/delivery_status",
+                              headers=headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+
+class TestSmallAnnouncementStaysInline(AnnouncementCase):
+    def test_a_class_announcement_finishes_in_the_request(self):
+        from modules.notifications import fanout
+        from modules.notifications.schemas import AnnouncementCreateRequest
+
+        self._candidates(5)
+        req = AnnouncementCreateRequest(
+            title="Exam moved", content="The exam starts at 10am.",
+            target_type="group", target_id=self.group.id, channel="email",
+        )
+        announcement = NotificationService.send_announcement(self.db, req, self.teacher)
+        self.assertEqual(
+            self.db.query(models.NotificationFanoutJob).filter_by(
+                announcement_id=announcement.id).count(),
+            0,
+            "a small announcement must not create a job",
+        )
+        self.db.refresh(announcement)
+        self.assertEqual(announcement.status, "sent")
+        self.assertEqual(self.sink.messages, 5)
 
 
 if __name__ == "__main__":

@@ -35,7 +35,8 @@ MIGRATION_STEPS = [
     ("phase_12_proctoring_service", "migrations.migrate_phase12_proctoring_service", "Phase 12: Proctoring Service owned tables (sessions, events)"),
     ("phase_13_proctoring_detection", "migrations.migrate_phase13_proctoring_detection", "Phase 13: Configurable look-away threshold and phone detection"),
     ("phase_14_bulk_import_jobs", "migrations.migrate_phase14_bulk_import_jobs", "Phase 14: Bulk student imports run as background jobs"),
-    ("phase_15_notification_fanout_jobs", "migrations.migrate_phase15_notification_fanout_jobs", "Phase 15: Result-release notifications sent by the worker")
+    ("phase_15_notification_fanout_jobs", "migrations.migrate_phase15_notification_fanout_jobs", "Phase 15: Result-release notifications sent by the worker"),
+    ("phase_16_fanout_kinds", "migrations.migrate_phase16_fanout_kinds", "Phase 16: Fan-out jobs carry announcements too")
 ]
 
 
