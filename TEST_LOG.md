@@ -2790,9 +2790,18 @@ become out of date rather than a regression.
   possible, and the test's expectation was the old behaviour. It now asserts one
   hash per new student (30 for 30 rows) and **zero** for a re-import that creates
   nobody.
-- **C73-2 (decision for Ansh) that is ~200 ms of bcrypt per imported student on
-  this box.** A 10,000-row import is therefore about 33 minutes of hashing, which
-  is why the import is a job with a progress endpoint rather than a request. The
-  options are to keep it (correct and slow, one time), to lower the bcrypt cost
-  for generated passwords only, or to generate the password lazily at first
-  login. Not changed - it is a security/throughput trade the owner should pick.
+- **C73-2 (decided) keep the per-student random password and the standard bcrypt
+  cost.** That is ~200 ms of hashing per imported student on this box, so a
+  10,000-row import is about 33 minutes - slow but correct, and it runs as a
+  background job with a progress endpoint, so nobody waits on it. Decided by
+  Ansh: slow-but-correct is the right default here. Written down for later, not
+  done: the bcrypt cost could be lowered for generated passwords only, or the
+  password could be generated lazily at first login, if a 33-minute import ever
+  becomes a problem.
+
+- **C73-3 (S3, test corrected) one more test asserted a character the icon sweep
+  removed.** `test_notifications_pagination` looked for the literal "← Back to
+  Dashboard"; the arrow is an inline SVG now, so the assertion was checking the
+  old markup. It checks the label instead. With that, the full suite is **74 of
+  75 modules green**; the only red is `testing.test_postgres_staging`, which
+  needs its own Postgres URL and has failed that way all run.

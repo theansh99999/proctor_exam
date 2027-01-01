@@ -486,7 +486,9 @@ class TestRoleNavigationAndSettings(unittest.TestCase):
         res = client.get("/notifications?page=1")
         self.assertEqual(res.status_code, 200)
         self.assertIn("Showing Page", res.text)
-        self.assertIn("← Back to Dashboard", res.text)
+        # The arrow is an inline SVG icon now (the emoji sweep), so the label is
+        # what identifies the link.
+        self.assertIn("Back to Dashboard", res.text)
 
 
 if __name__ == "__main__":
