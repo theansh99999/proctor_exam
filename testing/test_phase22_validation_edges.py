@@ -103,7 +103,7 @@ class TestBulkImportHashing(unittest.TestCase):
         self.db.close()
         cleanup_test_db()
 
-    def test_default_password_is_hashed_once_per_import(self):
+    def test_each_imported_student_gets_its_own_password_hash(self):
         rows = "email,name\n" + "\n".join(f"bulk{i}@example.com,Student {i}" for i in range(30))
         calls = {"n": 0}
         real_hash = auth.get_password_hash
@@ -112,6 +112,10 @@ class TestBulkImportHashing(unittest.TestCase):
             calls["n"] += 1
             return real_hash(password)
 
+        # The batch used to share one literal default password, so one hash was
+        # enough. Every imported student now gets a random password of their own
+        # (shown once to the teacher), so each new student costs a hash - about
+        # 200 ms each on this box, which is why the import is a background job.
         with patch("routers.teacher_r.auth.get_password_hash", side_effect=counting_hash):
             response = self.client.post(
                 f"/teacher/api/group/{self.group.id}/bulk_import",
@@ -120,8 +124,18 @@ class TestBulkImportHashing(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200, response.text[:200])
         self.assertEqual(response.json()["imported"], 30)
-        # One hash for the whole batch, not one per student.
-        self.assertEqual(calls["n"], 1)
+        self.assertEqual(calls["n"], 30, "one hash per new student, none shared")
+
+        # Importing the same rows again creates nobody and hashes nothing.
+        calls["n"] = 0
+        with patch("routers.teacher_r.auth.get_password_hash", side_effect=counting_hash):
+            again = self.client.post(
+                f"/teacher/api/group/{self.group.id}/bulk_import",
+                data={"csv_text": rows},
+                headers={"Authorization": f"Bearer {self.token}"},
+            )
+        self.assertEqual(again.status_code, 200, again.text[:200])
+        self.assertEqual(calls["n"], 0, "an existing student is not re-hashed")
 
 
 if __name__ == "__main__":

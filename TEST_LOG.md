@@ -2777,3 +2777,22 @@ Tests: the query-count test for the profile page joins the teacher-pages module
 Tests: the teacher-pages module gains the profile paging test and a CSV test that
 asserts the exact header, one line per submission, and that a name of `=1+1`
 still arrives escaped. 21 tests in the module, all green.
+
+## Cycle 73 - the one test that was red, and what it means
+
+Running the whole suite turned up one red module, and it was a test that had
+become out of date rather than a regression.
+
+- **C73-1 (S3, test corrected) `test_default_password_is_hashed_once_per_import`
+  asserted the old shared default password.** The bulk import now gives every
+  new student a random password of their own (shown once to the teacher), which
+  the earlier cycle made deliberately - so one hash for the batch is no longer
+  possible, and the test's expectation was the old behaviour. It now asserts one
+  hash per new student (30 for 30 rows) and **zero** for a re-import that creates
+  nobody.
+- **C73-2 (decision for Ansh) that is ~200 ms of bcrypt per imported student on
+  this box.** A 10,000-row import is therefore about 33 minutes of hashing, which
+  is why the import is a job with a progress endpoint rather than a request. The
+  options are to keep it (correct and slow, one time), to lower the bcrypt cost
+  for generated passwords only, or to generate the password lazily at first
+  login. Not changed - it is a security/throughput trade the owner should pick.
