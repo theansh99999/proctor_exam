@@ -2995,3 +2995,19 @@ Tests: `testing/test_phase64_force_end.py`, 7 tests - finalizes once and grades,
 a second end creates nothing, the candidate is told, the report renders, another
 organization's teacher gets 403 with the attempt untouched, a candidate outside
 the exam gets 404, and ending nothing says so.
+
+## Cycle 84 - the retry button lied about results
+
+- **C84-1 (S2, fixed) retrying a failed result record marked it synced without
+  sending anything.** `retry_failed_sync` handled `entity_type == "result"` by
+  setting the record to `synced` and clearing the error - no provider call at
+  all. A teacher pressing Retry on a failed export saw a green row for a record
+  the external system had never received. It now loads the result, builds the
+  same payload the sync sends, calls the provider (whichever one the record
+  belongs to), and only marks it synced when the provider returns an external id;
+  a provider error puts the message back on the record and leaves it failed.
+  This also corrects the claim in C74-3: that test passed because of this bug, and
+  it now asserts the provider was actually called and its id stored.
+
+Tests: `testing/test_phase60_servicenow_states.py` (retry test rewritten to use a
+recording provider); the phase-8, phase-33 and panel modules still pass.

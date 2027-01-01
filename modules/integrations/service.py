@@ -973,12 +973,72 @@ class IntegrationService:
             res = IntegrationService.sync_to_servicenow(db, req, current_user)
             return {"status": res.status, "message": f"Retry result: {res.status}"}
 
-        # Result retry
-        sync_rec.status = "synced"
-        sync_rec.last_error = None
-        db.commit()
+        # Result retry: push it again for real. This used to set the record to
+        # "synced" without sending anything, so a teacher saw a green row for a
+        # record the external system had never received.
+        result_row = db.query(models.ExamResult).filter_by(id=sync_rec.entity_id).first()
+        if result_row is None:
+            sync_rec.status = "failed"
+            sync_rec.last_error = "Associated result no longer exists."
+            db.commit()
+            return {"status": "failed", "message": sync_rec.last_error}
 
-        return {"status": "synced", "message": "Record retry completed successfully."}
+        exam = db.query(models.Exam).filter_by(id=result_row.exam_id).first()
+        student = db.query(models.User).filter_by(id=result_row.student_id).first()
+        provider_name = sync_rec.integration_name or "servicenow"
+        try:
+            provider = get_provider(provider_name)
+        except KeyError:
+            sync_rec.status = "failed"
+            sync_rec.last_error = f"No provider registered for '{provider_name}'."
+            db.commit()
+            return {"status": "failed", "message": sync_rec.last_error}
+
+        cfg = IntegrationService.get_or_create_config(db, provider_name, sync_rec.organization_id)
+        exec_config = {
+            "base_url": cfg.base_url,
+            "auth_type": cfg.auth_type,
+            "credentials": json.loads(cfg.encrypted_credentials) if cfg.encrypted_credentials else {},
+        }
+        if cfg.config_metadata:
+            try:
+                exec_config.update(json.loads(cfg.config_metadata))
+            except Exception:
+                pass
+
+        item = {
+            "result_id": result_row.id,
+            "student_id": result_row.student_id,
+            "student_email": student.email if student else "",
+            "student_name": student.name if student else "",
+            "exam_id": result_row.exam_id,
+            "exam_title": exam.title if exam else "",
+            "score": result_row.marks_obtained,
+            "total_marks": result_row.total_marks,
+            "percentage": result_row.percentage,
+            "pass_fail_status": result_row.pass_fail_status,
+            "submission_timestamp": to_utc_iso(result_row.submission_timestamp) if result_row.submission_timestamp else "",
+        }
+        try:
+            outcomes = provider.sync_results([item], exec_config) or {}
+        except Exception as exc:
+            sync_rec.status = "failed"
+            sync_rec.last_error = str(exc)[:500]
+            db.commit()
+            return {"status": "failed", "message": sync_rec.last_error}
+
+        external_id = (outcomes.get("external_ids") or {}).get(str(result_row.id))
+        if external_id:
+            sync_rec.status = "synced"
+            sync_rec.external_reference_id = external_id
+            sync_rec.last_error = None
+            db.commit()
+            return {"status": "synced", "message": "Record retry completed successfully."}
+
+        sync_rec.status = "failed"
+        sync_rec.last_error = "The provider did not confirm the record."
+        db.commit()
+        return {"status": "failed", "message": sync_rec.last_error}
 
     # =========================================================================
     # 4. SANITIZED AUDIT LOGGING
