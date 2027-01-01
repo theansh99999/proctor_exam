@@ -3043,3 +3043,12 @@ organization's teacher gets 403 with nothing sent.
 - **Actual:** all four work. Receiver saw 3 requests: the dry-run POST (header `['true']`, body has "Sample Candidate"), the export POST (3 rows, no dry-run header), the import GET. Sync records 1-3 `synced`; the export state badge went to `Sent`; import reported "1 record(s) read, 1 matched, 0 unmatched" and result #2's score changed 5.0 -> 9.5.
 - **Notes:** outside `TESTING` the endpoint must be https; the page states that. Mapping is per-field (`<field>__map` inputs), blank means the field is not sent. ServiceNow remains a preset over the same machinery, with its own state panel and CSV formula escaping unchanged.
 - **Commit:** (this commit)
+
+### Cycle 93 - Migrations did not run on a production boot (deploy blocker)
+- **Severity:** S1 (would break the live app after deploy)
+- **Area:** `main.py` boot block, `migrations/run_migrations.py`
+- **Steps:** read the boot path against the deploy target. The schema block was guarded by `if not IS_PRODUCTION and not os.getenv("TESTING","")`, so with `ENVIRONMENT=production` on Render neither `create_all` nor `run_upgrade` ran. Everything from phases 12-17 (proctoring sessions/events, import jobs, fan-out jobs, lifecycle kinds) would be missing on the live database and the pages that use them would 500.
+- **Expected:** a deploy brings the live schema up to date by itself (the host has no shell).
+- **Actual:** now `migrations.bootstrap_schema(engine)` runs in every environment; `create_all` stays development-only; each step is additive and recorded in `schema_migrations`, so a second boot is a no-op. Audited all 18 migration modules with an AST pass: no `DROP TABLE`, `DROP COLUMN`, `TRUNCATE` or `DELETE FROM` in any `upgrade()` (the drops live in `downgrade()` only).
+- **Tests:** `testing/test_phase66_boot_migrations.py` (4): empty database gets every version recorded plus the base tables, a second boot changes nothing, a production boot reaches `bootstrap_schema`, and every `upgrade()` is additive.
+- **Commit:** (this commit)

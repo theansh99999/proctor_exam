@@ -36,18 +36,19 @@ from core.templates import templates
 
 logger = logging.getLogger("examproctor.app")
 
-# In non-production and non-test environments, ensure schema tables exist
-if not IS_PRODUCTION and not os.getenv("TESTING", ""):
-    try:
-        models.Base.metadata.create_all(bind=engine)
-    except Exception as e:
-        logger.warning("[STARTUP_WARN] Could not auto-create tables: %s", e)
-    # Apply pending additive schema migrations (idempotent; tracks applied
-    # versions in schema_migrations). Required on hosts without shell access
-    # so existing databases gain new columns/tables after each deploy.
+# Schema at boot. Migrations run in every environment, production included:
+# each step is additive and tracked in schema_migrations, so an up-to-date
+# database is a no-op, while a deploy picks up new columns and tables on hosts
+# without shell access. The ORM create_all is still development-only.
+if not os.getenv("TESTING", ""):
+    if not IS_PRODUCTION:
+        try:
+            models.Base.metadata.create_all(bind=engine)
+        except Exception as e:
+            logger.warning("[STARTUP_WARN] Could not auto-create tables: %s", e)
     try:
         from migrations import run_migrations
-        run_migrations.run_upgrade(engine, confirm=True)
+        run_migrations.bootstrap_schema(engine)
     except Exception as e:
         logger.warning("[STARTUP_WARN] Could not apply schema migrations: %s", e)
 

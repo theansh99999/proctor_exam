@@ -115,6 +115,24 @@ def run_upgrade(engine, confirm: bool = False):
             raise
 
 
+def bootstrap_schema(engine):
+    """Bring a database up to date at application boot.
+
+    Safe to call on every start and in every environment: the base schema is
+    created only when the database is empty, and each migration step is
+    additive and recorded in schema_migrations, so an already-migrated
+    database is a no-op. This is what makes a deploy pick up new columns and
+    tables on a host without shell access.
+    """
+    with engine.connect() as conn:
+        existing_tables = set(inspect(conn).get_table_names())
+    if "users" not in existing_tables:
+        print("[BOOTSTRAP] Empty database detected - creating the base schema from models.")
+        import models
+        models.Base.metadata.create_all(bind=engine)
+    run_upgrade(engine, confirm=True)
+
+
 def run_downgrade(engine, target_version: str, confirm: bool = False):
     is_prod_target = "exam_proctor" in str(engine.url) and "staging" not in str(engine.url)
     if is_prod_target and not confirm:
