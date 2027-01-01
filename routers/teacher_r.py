@@ -128,6 +128,53 @@ def _audit(db, current_user, action, entity_type, entity_id=None, request=None, 
 
 # ── Helper Function for Score Calculation ──────────────────────────────────────
 
+def _servicenow_export_state(db: Session, exam) -> dict:
+    """What the ServiceNow export of this assessment looks like right now.
+
+    The export is API-only, so a teacher had no way to see that it failed or to
+    retry it. This reads the sync records behind it: nothing exported yet, all
+    exported, some exported (a partial run), or nothing exported because the
+    provider refused.
+    """
+    result_ids = [
+        row[0] for row in db.query(models.ExamResult.id).filter(models.ExamResult.exam_id == exam.id).all()
+    ]
+    records = db.query(models.SyncRecord).filter(
+        models.SyncRecord.integration_name == "servicenow",
+        or_(
+            and_(models.SyncRecord.entity_type == "assessment", models.SyncRecord.entity_id == exam.id),
+            and_(models.SyncRecord.entity_type == "result",
+                 models.SyncRecord.entity_id.in_(result_ids or [0])),
+        ),
+    ).all()
+
+    synced = [r for r in records if r.status == "synced"]
+    failed = [r for r in records if r.status == "failed"]
+    if not records:
+        state = "never_synced"
+    elif failed and synced:
+        state = "partial"
+    elif failed:
+        state = "failed"
+    else:
+        state = "synced"
+
+    last_error = None
+    for record in failed:
+        if record.last_error:
+            last_error = record.last_error
+            break
+
+    return {
+        "state": state,
+        "synced": len(synced),
+        "failed": len(failed),
+        "total": len(records),
+        "failed_ids": [r.id for r in failed],
+        "last_error": (last_error or "")[:300],
+    }
+
+
 def is_open_now(exam, now) -> bool:
     """Is the exam open at `now`? A missing bound is not a closed exam."""
     from time_utils import to_utc
@@ -2377,6 +2424,8 @@ def view_submissions(exam_id: int, request: Request, page: int = 1, page_size: i
     return templates.TemplateResponse(request=request, name="teacher/submissions.html", context={
 
         "user": current_user, "exam": exam, "submissions": visible_submissions,
+
+        "servicenow": _servicenow_export_state(db, exam),
 
         "passed_submissions": visible_passed,
 

@@ -12,6 +12,66 @@
     <a href="/teacher/exam/{{ exam.id }}/export/csv" class="btn btn-success fw-bold shadow-sm">{{ icon('arrow-down') }} Download CSV</a>
 </div>
 
+<!-- ServiceNow export state: the export is API-only, so this is the only place a
+     teacher can see whether it worked, what went wrong, and retry it. -->
+{% set sn = servicenow %}
+{% if sn %}
+<div class="card glass-card border-0 shadow-sm mb-4 p-3" id="servicenow-panel">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="fw-bold small text-muted text-uppercase">ServiceNow export</span>
+            {% if sn.state == 'never_synced' %}
+            <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary fw-bold" id="sn-state">Not synced</span>
+            <span class="text-muted small">This assessment has not been exported yet.</span>
+            {% elif sn.state == 'synced' %}
+            <span class="badge bg-success bg-opacity-25 text-success border border-success fw-bold" id="sn-state">Synced</span>
+            <span class="text-muted small">{{ sn.synced }} record{{ '' if sn.synced == 1 else 's' }} exported.</span>
+            {% elif sn.state == 'partial' %}
+            <span class="badge bg-warning text-dark border border-warning fw-bold" id="sn-state">Partly exported</span>
+            <span class="text-muted small">{{ sn.synced }} of {{ sn.total }} exported, {{ sn.failed }} failed.</span>
+            {% else %}
+            <span class="badge bg-danger bg-opacity-25 text-danger border border-danger fw-bold" id="sn-state">Export failed</span>
+            <span class="text-muted small">{{ sn.failed }} record{{ '' if sn.failed == 1 else 's' }} failed to export.</span>
+            {% endif %}
+        </div>
+        {% if sn.failed %}
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-danger small" id="sn-error" title="{{ sn.last_error }}">{{ sn.last_error }}</span>
+            <button type="button" class="btn btn-sm btn-outline-danger fw-bold" id="sn-retry"
+                    onclick="retryServiceNowExport()">
+                Retry {{ sn.failed }} record{{ '' if sn.failed == 1 else 's' }}
+            </button>
+        </div>
+        {% endif %}
+    </div>
+</div>
+<script>
+    const snFailedIds = {{ sn.failed_ids | tojson }};
+
+    async function retryServiceNowExport() {
+        const button = document.getElementById('sn-retry');
+        if (!button) return;
+        button.disabled = true;
+        button.innerText = 'Retrying…';
+        let ok = 0, bad = 0;
+        for (const id of snFailedIds) {
+            try {
+                const res = await fetch(`/api/v1/integrations/servicenow/retry/${id}`, { method: 'POST' });
+                if (res.ok) { ok += 1; } else { bad += 1; }
+            } catch (err) {
+                bad += 1;
+            }
+        }
+        button.innerText = ok + ' retried' + (bad ? ', ' + bad + ' still failing' : '');
+        if (bad === 0) {
+            window.location.reload();
+        } else {
+            button.disabled = false;
+        }
+    }
+</script>
+{% endif %}
+
 <!-- Exam Header -->
 <div class="card glass-card border-0 shadow-sm mb-4 p-4">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">

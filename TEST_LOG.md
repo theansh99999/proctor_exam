@@ -2851,3 +2851,23 @@ Tests: `testing/test_phase60_servicenow_states.py`, 4 tests.
   and the table 1 row to 30, with no page errors and no console errors. The
   single-submission run earlier in the same harness showed the same (0 to 1 with
   the row reading "Mon 0 NEW UPDATE 1 Passed").
+
+## Cycle 76 - the ServiceNow export state on the submissions page
+
+- **C76-1 (S3, fixed) a teacher could not see or retry a failed ServiceNow
+  export.** The export is API-only, so the only trace of a failure was a
+  `SyncRecord` nobody could see. The submissions page now reads the sync records
+  behind the assessment and shows one of four states in a panel above the exam
+  header: **Not synced** ("This assessment has not been exported yet"), **Synced**
+  ("N records exported"), **Partly exported** ("N of M exported, K failed") and
+  **Export failed**, with the provider's own error next to it and a **Retry N
+  records** button for the failed ones. The button calls the existing
+  `/api/v1/integrations/servicenow/retry/{id}` once per failed record and reloads
+  when they all succeed; a failure leaves the button active with the count.
+  Verified in a real browser against a seeded database with all four states:
+  each badge and note renders, and clicking **Retry 1 record** on the partial
+  page took it to **Synced** with the button gone.
+
+Tests: `testing/test_phase61_servicenow_panel.py`, 4 tests - the four states,
+including the counts and the provider error text, and that the retry button only
+appears when something failed.
