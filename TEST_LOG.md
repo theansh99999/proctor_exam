@@ -2725,3 +2725,39 @@ Profiled rather than guessed, with a per-statement timer around the request.
 Tests: `testing/test_phase59_teacher_pages_volume.py` gains a query-count test -
 200 members linked by id only must keep the dashboard under 60 statements. Re-ran
 the dashboard and query-count modules: green.
+
+## Cycle 71 - query counts across the pages people open
+
+Instrumented every page a person actually opens at the 10k volume, counting
+statements as well as bytes.
+
+| page | statements | time | payload |
+|---|---|---|---|
+| /teacher/dashboard | 16 | 0.36 s | 138.5 KB |
+| /teacher/notifications | 6 | 0.07 s | 49.7 KB |
+| /teacher/assessments | 35 | 0.34 s | 38.5 KB |
+| /teacher/exam/1/submissions | 11 | 0.52 s | 172.6 KB |
+| /teacher/exam/1/monitor | 5 | 0.30 s | 32.9 KB |
+| /teacher/group/1 | 4 | 0.01 s | 28.9 KB |
+| /teacher/student/2/profile | 9 (was 209) | 0.03 s | 448.5 KB |
+| /teacher/exam/1/export/csv | 5 | 0.36 s | 612.1 KB |
+| /admin/users | 3 | 0.03 s | 131.8 KB |
+| /admin/results | 6 | 0.02 s | 38.6 KB |
+| /admin/audit-logs | 3 | 0.02 s | 54.1 KB |
+| /student/dashboard | 12 | 0.04 s | 54.0 KB |
+| /student/performance | 6 | 0.02 s | 74.6 KB |
+| /student/my_report/1 | 7 | 0.02 s | 47.6 KB |
+
+- **C71-1 (S2, fixed) the student profile page queried per exam.** One question
+  query and one answer query inside the loop over every exam the student is
+  assigned: **209 statements for a student with 200 exams**. Both are batched
+  now: **9 statements**, 0.11 s to 0.03 s.
+- **C71-2 (S3, open) the student profile still renders every exam.** 448.5 KB at
+  200 exams; it needs the same summary/rows split the student and teacher pages
+  got in cycles 67 and 69.
+- **C71-3 (S3, open) the CSV export builds the whole file in memory** before
+  streaming it (612 KB for 10,000 submissions, 0.36 s). It is bounded by the
+  cohort and not urgent, but it should stream row by row rather than buffer.
+
+Tests: the query-count test for the profile page joins the teacher-pages module
+(41 exams must stay under 25 statements).

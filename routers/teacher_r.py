@@ -1312,6 +1312,27 @@ def view_student_profile(
 
     sub_map = {s.exam_id: s for s in submissions}
 
+    # One query for every exam's questions and one for every answer, instead of
+    # two per exam: a student with 200 exams cost 209 statements on this page.
+    all_questions = (
+        db.query(models.Question).options(joinedload(models.Question.options))
+        .filter(models.Question.exam_id.in_([e.id for e in assigned_exams] or [0]))
+        .all()
+    )
+    questions_by_exam = {}
+    for q in all_questions:
+        questions_by_exam.setdefault(q.exam_id, []).append(q)
+
+    submission_ids = [s.id for s in submissions]
+    all_answers = (
+        db.query(models.StudentAnswer)
+        .filter(models.StudentAnswer.submission_id.in_(submission_ids or [0]))
+        .all()
+    )
+    answers_by_submission = {}
+    for ans in all_answers:
+        answers_by_submission.setdefault(ans.submission_id, []).append(ans)
+
     now = utc_now()
 
 
@@ -1334,7 +1355,7 @@ def view_student_profile(
 
         sub = sub_map.get(exam.id)
 
-        questions = db.query(models.Question).options(joinedload(models.Question.options)).filter(models.Question.exam_id == exam.id).all()
+        questions = questions_by_exam.get(exam.id, [])
 
         exam_max_marks = calculate_exam_max_marks(questions, exam.default_marks)  # Using helper function
 
@@ -1358,7 +1379,7 @@ def view_student_profile(
 
             # Recalculate actual obtained marks from StudentAnswer records
 
-            answers = db.query(models.StudentAnswer).filter(models.StudentAnswer.submission_id == sub.id).all()
+            answers = answers_by_submission.get(sub.id, [])
 
             for ans in answers:
 

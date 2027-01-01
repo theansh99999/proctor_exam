@@ -145,3 +145,30 @@ class TestTheDashboardQueryCount(TeacherVolumeCase):
             event.remove(engine, "before_cursor_execute", _before)
         self.assertEqual(response.status_code, 200, response.text[:300])
         self.assertLess(counted["n"], 60, f"200 linked members cost {counted['n']} statements")
+
+
+class TestTheStudentProfileQueryCount(TeacherVolumeCase):
+    def test_many_exams_do_not_mean_a_query_each(self):
+        from sqlalchemy import event
+        from testing.test_db import engine
+
+        for i in range(40):
+            self.db.add(models.Exam(
+                title=f"Profile Exam {i:02d}", group_id=self.group.id, creator_id=self.teacher.id,
+                organization_id=self.org.id, duration_minutes=30, status="published",
+            ))
+        self.db.commit()
+
+        counted = {"n": 0}
+
+        def _before(conn, cursor, statement, params, context, executemany):
+            if statement.strip().upper().startswith(("SELECT", "INSERT", "UPDATE", "DELETE")):
+                counted["n"] += 1
+
+        event.listen(engine, "before_cursor_execute", _before)
+        try:
+            response = self.client.get(f"/teacher/student/{self.student.id}/profile")
+        finally:
+            event.remove(engine, "before_cursor_execute", _before)
+        self.assertEqual(response.status_code, 200, response.text[:300])
+        self.assertLess(counted["n"], 25, f"41 exams cost {counted['n']} statements")
