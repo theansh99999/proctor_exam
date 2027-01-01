@@ -2583,3 +2583,33 @@ remaining 5,250 emails, which is why that run's sink showed 15,250 messages.
 The lifecycle job itself was exactly once (10,000 rows, 30,000 logs); the clean
 re-run above is the number to quote. Resuming a half-finished job is the
 behaviour we want, but a shared sink makes a measurement noisy.
+
+## Cycle 66 - the student pages at volume
+
+Measured every student page against the real server on the 10k database.
+
+- **C66-1 (S2, fixed) three student pages returned 500 when one of the
+  student's exams had no window.** The dashboard compared `now < st` and
+  `st <= now <= et`, the notification feed subtracted `st` and `et` from `now`,
+  and the performance template called `strftime` on a null `end_time`; the
+  dashboard template did the same for an active exam. One null-window exam took
+  all three pages down - the same nullable columns as C64-3, which is how a
+  cleared window reaches a candidate. A missing start now means "open", a
+  missing end means "no deadline", and the pages say so instead of crashing.
+  All seven student pages answer 200 (the take-exam page redirects, which is
+  correct for an exam that is not open).
+- **C66-2 (S3, open) the student pages render every exam a student has.** With
+  one exam: dashboard 33.6 KB, performance 25.7 KB, practice list 16.7 KB. With
+  200 exams: **dashboard 382.7 KB, performance 439.4 KB (203 rows), practice
+  list 442.3 KB**, all in 0.26 s or less - about 2 KB per exam and no paging, so
+  a student with 1,000 exams gets a ~2 MB document. The teacher pages were
+  paginated in cycle 46; the student pages have the same shape and the same fix
+  (`page`/`page_size` with the pager the teacher tables already use). Not
+  changed in this cycle: the performance page builds its per-exam detail rows in
+  the same loop that computes the summary, so the split needs care and a visual
+  check, and I would rather land it whole than half.
+
+Tests: `testing/test_phase57_student_null_window.py`, 4 tests - the dashboard,
+the notification feed and the performance page render with a null-window exam,
+and a windowed exam still sorts into upcoming and past. Full suite re-run for
+the student, dashboard and notification modules: green except the staging module.

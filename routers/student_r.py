@@ -90,21 +90,23 @@ def get_student_notifications(db: Session = Depends(database.get_db), current_us
 
         et = to_utc(exam.end_time)
 
-        time_to_start = (st - now).total_seconds()
+        # A published exam may carry no window: no start means it is open, no
+        # end means it has not ended. Both used to raise on the subtraction.
+        time_to_start = (st - now).total_seconds() if st is not None else 0.0
 
-        time_since_start = (now - st).total_seconds()
+        time_since_start = (now - st).total_seconds() if st is not None else 0.0
 
-        time_to_end = (et - now).total_seconds()
+        time_to_end = (et - now).total_seconds() if et is not None else None
 
 
 
-        if time_to_end <= 0:
+        if time_to_end is not None and time_to_end <= 0:
 
             continue  # exam already ended
 
 
 
-        if time_to_start > 0:
+        if st is not None and time_to_start > 0:
 
             # Upcoming — show assignment reminder
 
@@ -116,7 +118,10 @@ def get_student_notifications(db: Session = Depends(database.get_db), current_us
 
                 "title": f"{exam.title} — Upcoming",
 
-                "message": f"Scheduled for {st.strftime('%b %d, %I:%M %p')}",
+                "message": (
+                    f"Scheduled for {st.strftime('%b %d, %I:%M %p')}"
+                    if st is not None else f"{exam.title} is available"
+                ),
 
                 "seconds_to_start": int(time_to_start),
 
@@ -126,7 +131,7 @@ def get_student_notifications(db: Session = Depends(database.get_db), current_us
 
             })
 
-        elif time_since_start >= 0 and time_to_end > 0:
+        elif time_since_start >= 0 and (time_to_end is None or time_to_end > 0):
 
             # Active right now
 
@@ -138,7 +143,10 @@ def get_student_notifications(db: Session = Depends(database.get_db), current_us
 
                 "title": f"{exam.title} — LIVE NOW",
 
-                "message": f"Exam is active! Ends at {et.strftime('%I:%M %p')}. Click to start.",
+                "message": (
+                    f"Exam is active! Ends at {et.strftime('%I:%M %p')}. Click to start."
+                    if et is not None else "Exam is active now. Click to start."
+                ),
 
                 "seconds_to_start": 0,
 
@@ -260,17 +268,20 @@ def dashboard(request: Request, db: Session = Depends(database.get_db), current_
 
             past_exams.append({"exam": exam, "score": "Pending", "percentage": 0, "max_marks": exam_max_map[exam.id]})
 
-        elif now < st:
+        elif st is not None and now < st:
 
             upcoming_exams.append(exam)
 
-        elif st <= now <= et:
+        elif et is not None and now > et:
 
-            active_exams.append(exam)
+            past_exams.append({"exam": exam, "score": "Missed", "percentage": 0, "max_marks": exam_max_map[exam.id]})
 
         else:
 
-            past_exams.append({"exam": exam, "score": "Missed", "percentage": 0, "max_marks": exam_max_map[exam.id]})
+            # No window, or inside it: the exam is open now. A published exam
+            # can carry a null start or end, and comparing against None here
+            # used to take the student's whole dashboard down.
+            active_exams.append(exam)
 
 
 

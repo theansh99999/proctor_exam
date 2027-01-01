@@ -70,7 +70,7 @@
                     <div class="card-body">
                         <h5 class="card-title fw-bold text-success">{{ exam.title }}</h5>
                         <p class="mb-1 text-muted small">Duration: {{ exam.duration_minutes }} min</p>
-                        <p class="mb-3 text-muted small">Ends: {{ exam.end_time.strftime('%H:%M %d %b') }}</p>
+                        <p class="mb-3 text-muted small">Ends: {% if exam.end_time %}{{ exam.end_time.strftime('%H:%M %d %b') }}{% else %}no deadline{% endif %}</p>
                         <a href="/student/instructions/{{ exam.id }}" class="btn btn-success w-100 fw-bold">Instructions & Start &rarr;</a>
                     </div>
                 </div>
