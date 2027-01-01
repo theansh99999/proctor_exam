@@ -85,3 +85,17 @@ class StudentPaginationCase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOnePagerPerPage(StudentPaginationCase):
+    """The server pager is the only pager: the old client-side one would show a
+    second control over the rows the server already paged."""
+
+    def test_the_dashboard_has_one_pagination_control(self):
+        body = self.client.get("/student/dashboard?page_size=5").text
+        self.assertEqual(body.count('<ul class="pagination'), 1, "one pager, not two")
+        self.assertNotIn("past-exams-pagination", body)
+
+    def test_the_performance_page_has_one_pagination_control(self):
+        body = self.client.get("/student/performance?page_size=5").text
+        self.assertEqual(body.count('<ul class="pagination'), 1)

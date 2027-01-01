@@ -2871,3 +2871,18 @@ Tests: `testing/test_phase60_servicenow_states.py`, 4 tests.
 Tests: `testing/test_phase61_servicenow_panel.py`, 4 tests - the four states,
 including the counts and the provider error text, and that the retry button only
 appears when something failed.
+
+## Cycle 77 - one pager on the student dashboard
+
+- **C77-1 (S3, fixed) my own pagination left two pagers on the student
+  dashboard.** The dashboard already had a client-side paginator over the
+  rendered past-exam cards (five at a time, with its own Prev/Next), and cycle
+  67 added a server pager under the same grid. A student saw two controls, and
+  the client one silently hid seven of the twelve rows the server had sent.
+  The client-side paginator is gone: the server pages at 12 with one pager, and
+  the search/status filter now filters the cards on the current page. Verified:
+  the dashboard, performance and practice-list pages each render exactly one
+  pagination control.
+
+Tests: two tests added to `testing/test_phase58_student_pagination.py` asserting
+one pagination control per page and that the old container is gone.

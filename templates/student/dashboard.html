@@ -263,8 +263,6 @@
                 </div>
             </div>
         </div>
-        <!-- Pagination controls -->
-        <div id="past-exams-pagination" class="d-flex justify-content-center mt-2 pagination-container"></div>
     </div>
 </div>
 {% endblock %}
@@ -381,19 +379,14 @@
     updateCountdowns();
     setInterval(updateCountdowns, 1000);
 
-    // PAST EXAMS FILTERS & PAGINATION
-    const pastExamsPerPage = 5;
-    let currentPastPage = 1;
-
+    // PAST EXAMS FILTER
+    // The list is paged on the server (12 per page, with a pager under the grid),
+    // so this only filters the cards on the page it was given.
     function filterPastExams() {
-        // Reset page on search trigger
-        currentPastPage = 1;
-
-        const searchVal = document.getElementById('pastExamSearch').value.toLowerCase().trim();
+        const searchVal = (document.getElementById('pastExamSearch').value || '').toLowerCase().trim();
         const statusVal = document.getElementById('pastExamFilter').value;
         const allCards = Array.from(document.querySelectorAll('.past-exam-card'));
 
-        // Filter elements
         const matchingCards = allCards.filter(card => {
             const title = card.getAttribute('data-title') || '';
             const status = card.getAttribute('data-status') || '';
@@ -409,25 +402,10 @@
                 matchStatus = (status === statusVal);
             }
 
-            // hide universally
-            card.style.display = 'none';
-            card.classList.remove('d-block');
-
+            card.style.display = (matchSearch && matchStatus) ? 'block' : 'none';
+            card.classList.toggle('d-block', matchSearch && matchStatus);
             return matchSearch && matchStatus;
         });
-
-        // Paginate remaining
-        const totalPages = Math.ceil(matchingCards.length / pastExamsPerPage) || 1;
-        if (currentPastPage > totalPages) currentPastPage = totalPages;
-
-        const startIdx = (currentPastPage - 1) * pastExamsPerPage;
-        const endIdx = startIdx + pastExamsPerPage;
-
-        for (let i = startIdx; i < endIdx && i < matchingCards.length; i++) {
-            matchingCards[i].style.display = 'block';
-        }
-
-        renderPastExamsPagination(totalPages, matchingCards.length);
 
         const emptyRow = document.getElementById('past_exams_no_match');
         if (emptyRow) {
@@ -437,54 +415,6 @@
                 emptyRow.classList.add('d-none');
             }
         }
-    }
-
-    function renderPastExamsPagination(totalPages, totalItems) {
-        const container = document.getElementById('past-exams-pagination');
-        if (!container) return;
-
-        if (totalPages <= 1) {
-            container.innerHTML = '';
-            return;
-        }
-
-        let html = '<ul class="pagination pagination-sm m-0 border-secondary border-opacity-25 shadow-sm">';
-        html += `<li class="page-item ${currentPastPage === 1 ? 'disabled' : ''}"><a class="page-link shadow-none" href="javascript:void(0)" onclick="setPastPage(${currentPastPage - 1})">Prev</a></li>`;
-
-        for (let i = 1; i <= totalPages; i++) {
-            html += `<li class="page-item ${i === currentPastPage ? 'active' : ''}"><a class="page-link shadow-none" href="javascript:void(0)" onclick="setPastPage(${i})">${i}</a></li>`;
-        }
-
-        html += `<li class="page-item ${currentPastPage === totalPages ? 'disabled' : ''}"><a class="page-link shadow-none" href="javascript:void(0)" onclick="setPastPage(${currentPastPage + 1})">Next</a></li>`;
-        html += '</ul>';
-        container.innerHTML = html;
-    }
-
-    function setPastPage(page) {
-        currentPastPage = page;
-        // Don't reset to 1 when directly changing page
-
-        const searchVal = document.getElementById('pastExamSearch').value.toLowerCase().trim();
-        const statusVal = document.getElementById('pastExamFilter').value;
-        const allCards = Array.from(document.querySelectorAll('.past-exam-card'));
-
-        const matchingCards = allCards.filter(card => {
-            const title = card.getAttribute('data-title');
-            const status = card.getAttribute('data-status');
-            const matchSearch = title.includes(searchVal);
-            let matchStatus = (statusVal === 'all') || (statusVal === 'completed' && (status === 'passed' || status === 'failed')) || (status === statusVal);
-            card.style.display = 'none';
-            return matchSearch && matchStatus;
-        });
-
-        const startIdx = (currentPastPage - 1) * pastExamsPerPage;
-        const endIdx = startIdx + pastExamsPerPage;
-
-        for (let i = startIdx; i < endIdx && i < matchingCards.length; i++) {
-            matchingCards[i].style.display = 'block';
-        }
-
-        renderPastExamsPagination(Math.ceil(matchingCards.length / pastExamsPerPage), matchingCards.length);
     }
 
     document.addEventListener("DOMContentLoaded", () => {
