@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_pager.html" import pager %}
 
 {% block content %}
 <div class="container my-5">
@@ -47,6 +48,10 @@
                         </div>
                         {% endfor %}
                     </div>
+                    {{ pager(page_window, total_pages, page, page_size) }}
+                    {% if total_pages > 1 %}
+                    <p class="text-center text-muted small py-2 mb-0">Page {{ page }} of {{ total_pages }} &middot; {{ alert_total }} alerts</p>
+                    {% endif %}
                 </div>
             </div>
             

@@ -74,7 +74,7 @@
                         <div class="d-flex justify-content-between align-items-start mb-4">
                             <div>
                                 <h5 class="fw-bold text-danger mb-1">{{ item.exam.title }}</h5>
-                                <p class="text-muted small mb-0 fw-medium">Group ID: {{ item.exam.group_id }} &bull; Ends at {{ item.exam.end_time.strftime('%I:%M %p') }}</p>
+                                <p class="text-muted small mb-0 fw-medium">Group ID: {{ item.exam.group_id }} &bull; {% if item.exam.end_time %}Ends at {{ item.exam.end_time.strftime('%I:%M %p') }}{% else %}No deadline{% endif %}</p>
                             </div>
                             <span class="badge bg-danger text-white fw-bold shadow-sm" style="font-size: 0.75rem;"><i class="bi bi-broadcast"></i> BROADCASTING</span>
                         </div>
@@ -328,12 +328,12 @@
                                 </div>
                                 <div class="col-md-4 mb-3 mb-md-0 d-flex flex-column justify-content-center">
                                     <div class="d-flex align-items-center mb-2">
-                                        <small class="text-muted fw-bold me-2">{{ icon('clock') }} {{ exam.start_time.strftime('%b %d, %I:%M %p') }}</small>
+                                        <small class="text-muted fw-bold me-2">{{ icon('clock') }} {% if exam.start_time %}{{ exam.start_time.strftime('%b %d, %I:%M %p') }}{% else %}No start time{% endif %}</small>
                                     </div>
                                     <div class="mt-1">
-                                        {% if to_utc(now) < to_utc(exam.start_time) %}
+                                        {% if exam.start_time and to_utc(now) < to_utc(exam.start_time) %}
                                         <span class="badge px-3 py-2" style="background-color: var(--surface-color); color: var(--text-color); border: 1px dashed var(--border-color);">{{ icon('clock') }} Scheduled</span>
-                                        {% elif to_utc(now) > to_utc(exam.end_time) %}
+                                        {% elif exam.end_time and to_utc(now) > to_utc(exam.end_time) %}
                                         <span class="badge bg-success bg-opacity-25 text-success border border-success px-3 py-2 fw-bold">{{ icon('check-circle') }} Completed</span>
                                         {% else %}
                                         <span class="badge bg-danger text-white border border-danger px-3 py-2 fw-bold pulse-badge shadow-sm">{{ icon('dot') }} Live</span>
@@ -346,7 +346,7 @@
                                             Manage
                                         </button>
                                         <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 mt-2" style="border-radius: 12px; overflow: hidden; background-color: var(--surface-color);">
-                                            {% if to_utc(now) >= to_utc(exam.start_time) and to_utc(now) <= to_utc(exam.end_time) %}
+                                            {% if (not exam.start_time or to_utc(now) >= to_utc(exam.start_time)) and (not exam.end_time or to_utc(now) <= to_utc(exam.end_time)) %}
                                                 <li><a class="dropdown-item fw-bold text-danger py-2" href="/teacher/exam/{{ exam.id }}/monitor">{{ icon('broadcast') }} Monitor Live</a></li>
                                             {% endif %}
                                             <li><a class="dropdown-item fw-bold text-primary py-2" href="/teacher/exam/{{ exam.id }}/submissions">{{ icon('chart') }} View Results</a></li>

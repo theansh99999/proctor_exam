@@ -128,6 +128,19 @@ def _audit(db, current_user, action, entity_type, entity_id=None, request=None, 
 
 # ── Helper Function for Score Calculation ──────────────────────────────────────
 
+def is_open_now(exam, now) -> bool:
+    """Is the exam open at `now`? A missing bound is not a closed exam."""
+    from time_utils import to_utc
+
+    st = to_utc(exam.start_time)
+    et = to_utc(exam.end_time)
+    if st is not None and now < st:
+        return False
+    if et is not None and now > et:
+        return False
+    return True
+
+
 def _page_window(page: int, total_pages: int, span: int = 2):
     """Page numbers to render, with None standing for an ellipsis.
 
@@ -210,7 +223,7 @@ def dashboard(request: Request, students_page: int = 1, students_page_size: int 
 
     now = utc_now()
 
-    active_count = len([e for e in exams if to_utc(e.start_time) <= now <= to_utc(e.end_time)])
+    active_count = len([e for e in exams if is_open_now(e, now)])
 
 
 
@@ -297,7 +310,7 @@ def dashboard(request: Request, students_page: int = 1, students_page_size: int 
     active_exams_data = []
 
     # Counts for the live exams in two grouped queries rather than two per exam.
-    active_exam_ids = [e.id for e in exams if to_utc(e.start_time) <= now <= to_utc(e.end_time)]
+    active_exam_ids = [e.id for e in exams if is_open_now(e, now)]
     active_group_ids = list({e.group_id for e in exams if e.id in active_exam_ids and e.group_id})
     active_assigned = dict(
         db.query(models.GroupMember.group_id, func.count(models.GroupMember.id))
@@ -314,7 +327,7 @@ def dashboard(request: Request, students_page: int = 1, students_page_size: int 
 
     for e in exams:
 
-        if to_utc(e.start_time) <= now <= to_utc(e.end_time):
+        if is_open_now(e, now):
 
             assigned_count = active_assigned.get(e.group_id, 0)
 
@@ -809,7 +822,7 @@ def create_group(name: str = Form(...), db: Session = Depends(database.get_db), 
 
 @router.get("/notifications", response_class=HTMLResponse)
 
-def view_notifications(request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def view_notifications(request: Request, page: int = 1, page_size: int = 25, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     now = utc_now()
 
@@ -825,11 +838,33 @@ def view_notifications(request: Request, db: Session = Depends(database.get_db),
 
     # Unresolved Flags
 
+    # The alert list is paged: a teacher with 10,000 unresolved flags was
+    # rendering all of them - 163 MB of HTML in one response.
     flags = []
+
+    flag_total = 0
+
+    page_size = max(1, min(int(page_size or 25), 100))
 
     if group_ids:
 
-        flags = db.query(models.CheatFlag).join(models.Exam).filter(models.Exam.group_id.in_(group_ids), models.CheatFlag.is_resolved.is_(False)).order_by(models.CheatFlag.timestamp.desc()).all()
+        flag_query = db.query(models.CheatFlag).join(models.Exam).filter(
+            models.Exam.group_id.in_(group_ids), models.CheatFlag.is_resolved.is_(False)
+        )
+
+        flag_total = flag_query.count()
+
+        total_pages = max(1, (flag_total + page_size - 1) // page_size)
+
+        page = max(1, min(int(page or 1), total_pages))
+
+        flags = flag_query.order_by(models.CheatFlag.timestamp.desc()).offset(
+            (page - 1) * page_size
+        ).limit(page_size).all()
+
+    else:
+
+        total_pages = 1
 
     for f in flags:
 
@@ -855,7 +890,15 @@ def view_notifications(request: Request, db: Session = Depends(database.get_db),
 
     alerts.sort(key=lambda x: x["timestamp"], reverse=True)
 
-    return templates.TemplateResponse(request=request, name="teacher/notifications.html", context={"user": current_user, "alerts": alerts})
+    return templates.TemplateResponse(request=request, name="teacher/notifications.html", context={
+        "user": current_user,
+        "alerts": alerts,
+        "alert_total": flag_total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+        "page_window": _page_window(page, total_pages),
+    })
 
 
 

@@ -18,7 +18,7 @@
         <div>
             <h3 class="fw-bold mb-1">{{ exam.title }}</h3>
             <p class="text-muted mb-0 small">
-                {{ icon('calendar') }} {{ exam.start_time.strftime('%b %d, %Y') }} &nbsp;·&nbsp;
+                {{ icon('calendar') }} {% if exam.start_time %}{{ exam.start_time.strftime('%b %d, %Y') }}{% else %}No start date{% endif %} &nbsp;·&nbsp;
                 {{ icon('clock') }} {{ exam.duration_minutes }} mins &nbsp;·&nbsp;
                 {{ icon('users') }} {{ total_submissions }} submission{{ 's' if total_submissions != 1 }}
             </p>

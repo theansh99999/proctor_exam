@@ -284,9 +284,9 @@
 
                             <td>
 
-                                <small class="d-block">{{ item.exam.start_time.strftime('%b %d, %Y %I:%M %p') }}</small>
+                                <small class="d-block">{% if item.exam.start_time %}{{ item.exam.start_time.strftime('%b %d, %Y %I:%M %p') }}{% else %}<span class="text-muted">No start</span>{% endif %}</small>
 
-                                <small class="text-muted">to {{ item.exam.end_time.strftime('%b %d, %I:%M %p') }}</small>
+                                <small class="text-muted">to {% if item.exam.end_time %}{{ item.exam.end_time.strftime('%b %d, %I:%M %p') }}{% else %}no deadline{% endif %}</small>
 
                             </td>
 

@@ -721,12 +721,14 @@ class AssessmentService:
         else:
             st = to_utc(exam.start_time)
             et = to_utc(exam.end_time)
-            if now < st:
+            # A published exam can have no window: a missing start means it has
+            # started, a missing end means it has not ended.
+            if st is not None and now < st:
                 eff_status = "scheduled"
-            elif st <= now <= et:
-                eff_status = "active"
-            else:
+            elif et is not None and now > et:
                 eff_status = "completed"
+            else:
+                eff_status = "active"
 
         return AssessmentStatisticsOut(
             assessment_id=exam.id,
@@ -765,12 +767,12 @@ class AssessmentService:
             else:
                 st = to_utc(e.start_time)
                 et = to_utc(e.end_time)
-                if now < st:
+                if st is not None and now < st:
                     scheduled_count += 1
-                elif st <= now <= et:
-                    active_count += 1
-                else:
+                elif et is not None and now > et:
                     completed_count += 1
+                else:
+                    active_count += 1
 
         return {
             "total_assessments": len(exams),

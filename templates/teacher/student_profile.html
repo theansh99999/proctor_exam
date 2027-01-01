@@ -129,7 +129,7 @@
                         </td>
                         <td
                             class="py-3 px-4 border-bottom border-secondary border-opacity-10 text-muted small fw-medium">
-                            {{ detail.exam.end_time.strftime('%b %d, %I:%M %p') }}
+                            {% if detail.exam.end_time %}{{ detail.exam.end_time.strftime('%b %d, %I:%M %p') }}{% else %}<span class="text-muted opacity-50">No deadline</span>{% endif %}
                         </td>
                         <td class="py-3 px-4 border-bottom border-secondary border-opacity-10 text-end">
                             {% if detail.status == "taken" %}

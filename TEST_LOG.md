@@ -2645,3 +2645,41 @@ while the summary counts all 40 exams, page two is different rows, the payload
 stays under 200 KB at `page_size=100`, the practice list pages, and the dashboard
 pages its completed list. Full suite 74/74 modules run, all green except the
 staging module that needs its own Postgres.
+
+## Cycle 68 - the teacher pages at volume, and the null window again
+
+A sweep of every teacher and admin page against the real server on the 10k
+database.
+
+- **C68-1 (S1, fixed) the teacher alert feed rendered every unresolved flag.**
+  `/teacher/notifications` loaded every unresolved `cheat_flag` for the teacher's
+  groups and rendered them all: **163,292 KB of HTML in 8.44 s** with the 115,000
+  flags in the load data - the largest payload found in this whole run. It pages
+  at 25 now, with a count of the whole list: **49.7 KB in 0.08 s**, pager and
+  "Page 1 of N · M alerts" under the list.
+- **C68-2 (S2, fixed) the teacher dashboard and assessments page returned 500
+  for an exam with no window.** `to_utc(e.start_time) <= now <= to_utc(e.end_time)`
+  in the dashboard's live-exam count and its per-exam loop, the same comparison
+  in `AssessmentService`'s effective status and overview counts, and `strftime`
+  on a null start or end in four templates (dashboard, assessments, exam monitor,
+  student profile, submissions). Same nullable columns as cycles 64 and 66, now
+  on the teacher side. A helper `is_open_now` states the rule once: a missing
+  start is not "not started", a missing end is not "ended".
+- **C68-3 (S2, open) the teacher dashboard renders every exam it can see.** With
+  202 exams it is **1,123.5 KB and 3.7 s**; the template has a pagination
+  container but the route hands it every exam. This is the same shape as the
+  student pages fixed in cycle 67 and needs the same split (summary over all,
+  rows paged). Logged, not changed in this cycle - the fix belongs with a visual
+  check of the dashboard's live-exam cards, which I did not want to rush at the
+  end of a run.
+
+Everything else in the sweep is healthy: `/admin/users` 131.8 KB with a pager,
+`/admin/audit-logs` 54.1 KB with a pager, `/admin/organizations` 18.5 KB,
+`/admin/activity` 20.1 KB, `/teacher/assessments` 38.5 KB, all under 0.5 s
+except the dashboard. `/admin/results` is 206.9 KB with 213 rows and no pager -
+small enough to leave, noted for the next sweep.
+
+Tests: `testing/test_phase59_teacher_pages_volume.py`, 3 tests - 120 flags page
+and stay under 120 KB with a pager, and the dashboard and assessments page render
+with a null-window exam. Re-ran the route-regression, dashboard, exam, audit and
+both student modules: green.
