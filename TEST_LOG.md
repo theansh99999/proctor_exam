@@ -3034,3 +3034,12 @@ export sends nothing, a dry run sends one sample row flagged
 `X-ExamProctor-Dry-Run` and writes no records, a failing endpoint records the
 error, the import updates matched results and reports unmatched rows, and another
 organization's teacher gets 403 with nothing sent.
+
+### Cycle 92 - Export page (item 2 UI): any endpoint, mapping, dry run, import
+- **Severity:** S2 (feature request, no data risk)
+- **Area:** `templates/teacher/exam_export.html` (new), `routers/teacher_r.py` (`/teacher/exam/{id}/export`, `/save`, `/test`, `/run`, `/import`)
+- **Steps:** opened `/teacher/exam/1/export` in a real browser as the teacher; set endpoint `http://127.0.0.1:<recv>/results`, POST, JSON, bearer auth, extra header `X-Team: exams`, mapped candidate_email/student_name/score/total_marks/percentage/pass_fail_status/exam_id/exam_title/submission_timestamp; Save, Test (dry run), Export now, Import from endpoint.
+- **Expected:** save persists the mapping; the dry run sends exactly one sample row flagged `X-ExamProctor-Dry-Run: true` and records nothing; the export sends the whole batch; import pulls a record back and updates the matching submission's score.
+- **Actual:** all four work. Receiver saw 3 requests: the dry-run POST (header `['true']`, body has "Sample Candidate"), the export POST (3 rows, no dry-run header), the import GET. Sync records 1-3 `synced`; the export state badge went to `Sent`; import reported "1 record(s) read, 1 matched, 0 unmatched" and result #2's score changed 5.0 -> 9.5.
+- **Notes:** outside `TESTING` the endpoint must be https; the page states that. Mapping is per-field (`<field>__map` inputs), blank means the field is not sent. ServiceNow remains a preset over the same machinery, with its own state panel and CSV formula escaping unchanged.
+- **Commit:** (this commit)

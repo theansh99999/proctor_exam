@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% from "_pager.html" import pager %}
+
+{% block content %}
+<div class="mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <a href="/teacher/exam/{{ exam.id }}/submissions" class="text-decoration-none">&larr; Back to results</a>
+    <span class="text-muted small">{{ exam.title }} &middot; {{ result_count }} result{{ '' if result_count == 1 else 's' }}</span>
+</div>
+
+<h2 class="fw-bold mb-1">{{ icon('arrow-down') }} Send results to another system</h2>
+<p class="text-muted mb-4">Point this at any HTTPS endpoint, choose the shape of the payload, map the fields, then test it and send.
+    ServiceNow is the same machinery with a preset.</p>
+
+{% if message %}
+<div class="alert alert-success alert-dismissible fade show" role="alert">{{ message }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endif %}
+{% if error %}
+<div class="alert alert-danger alert-dismissible fade show" role="alert">{{ error }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endif %}
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card glass-card border-0 shadow-sm h-100">
+            <div class="card-body p-4">
+                <h5 class="fw-bold mb-3">Endpoint</h5>
+                <form method="post" action="/teacher/exam/{{ exam.id }}/export/save">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token_for_request(request) }}">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-muted" for="endpoint_url">Endpoint URL</label>
+                        <input type="url" class="form-control" id="endpoint_url" name="endpoint_url"
+                               value="{{ config.base_url or '' }}" placeholder="https://example.com/api/exam-results" required>
+                        <div class="form-text">Must be https. One request carries the whole batch.</div>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-muted" for="method">Method</label>
+                            <select class="form-select" id="method" name="method">
+                                {% for m in ['POST', 'PUT', 'PATCH'] %}
+                                <option value="{{ m }}" {% if (metadata.get('method') or 'POST') == m %}selected{% endif %}>{{ m }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-muted" for="payload_format">Payload</label>
+                            <select class="form-select" id="payload_format" name="payload_format">
+                                <option value="json" {% if (metadata.get('payload_format') or 'json') == 'json' %}selected{% endif %}>JSON</option>
+                                <option value="csv" {% if metadata.get('payload_format') == 'csv' %}selected{% endif %}>CSV</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <h6 class="fw-bold mt-4 mb-2">Authentication</h6>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small text-muted" for="auth_type">Type</label>
+                            <select class="form-select" id="auth_type" name="auth_type">
+                                {% for t, label in [('none', 'None'), ('bearer', 'Bearer token'), ('basic', 'Basic'), ('api_key', 'API key header')] %}
+                                <option value="{{ t }}" {% if (config.auth_type or 'none') == t %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label fw-bold small text-muted" for="auth_token">Token / username / key</label>
+                            <input type="password" class="form-control" id="auth_token" name="auth_token" autocomplete="off"
+                                   placeholder="{% if config.encrypted_credentials %}a value is saved; leave blank to keep it{% else %}token, username or key{% endif %}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-muted" for="auth_password">Password (basic only)</label>
+                            <input type="password" class="form-control" id="auth_password" name="auth_password" autocomplete="off">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-muted" for="api_key_header">API key header</label>
+                            <input type="text" class="form-control" id="api_key_header" name="api_key_header" value="X-API-Key">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-muted" for="headers_text">Extra headers</label>
+                        <textarea class="form-control" id="headers_text" name="headers_text" rows="2"
+                                  placeholder="X-Team: exams">{% for k, v in (metadata.get('headers') or {}).items() %}{{ k }}: {{ v }}
+{% endfor %}</textarea>
+                    </div>
+
+                    <h6 class="fw-bold mt-4 mb-2">Field mapping <span class="text-muted small fw-normal">(left is ours, right is what your endpoint receives; blank fields are not sent)</span></h6>
+                    <div class="row g-2 mb-3">
+                        {% for field, label in fields %}
+                        <div class="col-md-6">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text" style="min-width: 150px;">{{ label }}</span>
+                                <input type="text" class="form-control" name="{{ field }}__map"
+                                       value="{{ field_mapping.get(field, field) }}" placeholder="{{ field }}">
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="is_enabled" name="is_enabled" value="1"
+                               {% if config.is_enabled %}checked{% endif %}>
+                        <label class="form-check-label fw-bold small" for="is_enabled">This export is enabled</label>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary-custom fw-bold px-4">Save settings</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card glass-card border-0 shadow-sm mb-4">
+            <div class="card-body p-4">
+                <h5 class="fw-bold mb-3">Run it</h5>
+                <p class="text-muted small">A dry run sends one sample row flagged <code>X-ExamProctor-Dry-Run: true</code> and records nothing.</p>
+                <div class="d-grid gap-2">
+                    <form method="post" action="/teacher/exam/{{ exam.id }}/export/test">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token_for_request(request) }}">
+                        <button type="submit" class="btn btn-outline-primary fw-bold w-100">Test (dry run)</button>
+                    </form>
+                    <form method="post" action="/teacher/exam/{{ exam.id }}/export/run">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token_for_request(request) }}">
+                        <button type="submit" class="btn btn-primary-custom fw-bold w-100"
+                                onclick="return confirm('Send this assessment\'s results to the configured endpoint now?');">Export now</button>
+                    </form>
+                    <form method="post" action="/teacher/exam/{{ exam.id }}/export/import">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token_for_request(request) }}">
+                        <button type="submit" class="btn btn-outline-secondary fw-bold w-100">Import from endpoint</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="card glass-card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h5 class="fw-bold mb-0">Export state</h5>
+                    {% if sync_state.state == 'never_synced' %}
+                    <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary fw-bold">Not sent</span>
+                    {% elif sync_state.state == 'synced' %}
+                    <span class="badge bg-success bg-opacity-25 text-success border border-success fw-bold">Sent</span>
+                    {% elif sync_state.state == 'partial' %}
+                    <span class="badge bg-warning text-dark border border-warning fw-bold">Partly sent</span>
+                    {% else %}
+                    <span class="badge bg-danger bg-opacity-25 text-danger border border-danger fw-bold">Failed</span>
+                    {% endif %}
+                </div>
+                <p class="text-muted small mb-3">{{ sync_state.synced }} sent, {{ sync_state.failed }} failed of {{ sync_state.total }}.</p>
+                {% if sync_state.failed %}
+                <p class="text-danger small">{{ sync_state.last_error }}</p>
+                <button type="button" class="btn btn-sm btn-outline-danger fw-bold" id="export-retry" onclick="retryExport(this)">Retry {{ sync_state.failed }} record{{ '' if sync_state.failed == 1 else 's' }}</button>
+                {% endif %}
+                {% if records %}
+                <hr>
+                <p class="text-muted small mb-2">Last {{ records|length }} record(s)</p>
+                <ul class="list-unstyled small mb-0">
+                    {% for record in records[:8] %}
+                    <li class="d-flex justify-content-between gap-2 py-1 border-bottom border-secondary border-opacity-10">
+                        <span class="text-truncate">Result #{{ record.entity_id }}</span>
+                        <span class="badge {% if record.status == 'synced' %}bg-success bg-opacity-25 text-success{% else %}bg-danger bg-opacity-25 text-danger{% endif %}">{{ record.status }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const exportFailedIds = {{ sync_state.failed_ids | tojson }};
+
+    async function retryExport(button) {
+        if (button) { button.disabled = true; button.innerText = 'Retrying…'; }
+        let ok = 0, bad = 0;
+        for (const id of exportFailedIds) {
+            try {
+                const res = await fetch(`/api/v1/integrations/servicenow/retry/${id}`, { method: 'POST' });
+                if (res.ok) { ok += 1; } else { bad += 1; }
+            } catch (err) { bad += 1; }
+        }
+        window.location.href = `/teacher/exam/{{ exam.id }}/export?message=${encodeURIComponent(ok + ' retried' + (bad ? ', ' + bad + ' still failing' : ''))}`;
+    }
+</script>
+{% endblock %}

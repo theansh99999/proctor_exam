@@ -128,7 +128,7 @@ def _audit(db, current_user, action, entity_type, entity_id=None, request=None, 
 
 # ── Helper Function for Score Calculation ──────────────────────────────────────
 
-def _servicenow_export_state(db: Session, exam) -> dict:
+def _servicenow_export_state(db: Session, exam, provider_name: str = "servicenow") -> dict:
     """What the ServiceNow export of this assessment looks like right now.
 
     The export is API-only, so a teacher had no way to see that it failed or to
@@ -140,7 +140,7 @@ def _servicenow_export_state(db: Session, exam) -> dict:
         row[0] for row in db.query(models.ExamResult.id).filter(models.ExamResult.exam_id == exam.id).all()
     ]
     records = db.query(models.SyncRecord).filter(
-        models.SyncRecord.integration_name == "servicenow",
+        models.SyncRecord.integration_name == provider_name,
         or_(
             and_(models.SyncRecord.entity_type == "assessment", models.SyncRecord.entity_id == exam.id),
             and_(models.SyncRecord.entity_type == "result",
@@ -3164,6 +3164,201 @@ def api_edit_exam(
 
     return {"status": "success"}
 
+
+
+@router.get("/exam/{exam_id}/export", response_class=HTMLResponse)
+def export_page(
+    exam_id: int,
+    request: Request,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_teacher)
+):
+    """Send this assessment's results to any external endpoint, and read them back."""
+    import json as _json
+    from modules.integrations.service import IntegrationService
+
+    exam = _require_owned_exam(db, exam_id, current_user, status_code=403,
+                               detail="Not authorized or Exam not found")
+    org_id = exam.organization_id or current_user.organization_id
+    cfg = IntegrationService.get_or_create_config(db, "custom_export", org_id)
+    metadata = {}
+    if cfg.config_metadata:
+        try:
+            metadata = _json.loads(cfg.config_metadata) or {}
+        except Exception:
+            metadata = {}
+
+    mapping = metadata.get("field_mapping") or {}
+    fields = [
+        ("student_email", "Candidate email"),
+        ("student_name", "Candidate name"),
+        ("score", "Marks obtained"),
+        ("total_marks", "Total marks"),
+        ("percentage", "Percentage"),
+        ("pass_fail_status", "Pass / fail"),
+        ("exam_id", "Assessment id"),
+        ("exam_title", "Assessment title"),
+        ("submission_timestamp", "Submitted at"),
+    ]
+
+    records = (
+        db.query(models.SyncRecord)
+        .filter(models.SyncRecord.integration_name == "custom_export",
+                models.SyncRecord.organization_id == org_id,
+                models.SyncRecord.entity_type == "result")
+        .order_by(models.SyncRecord.id.desc())
+        .limit(25)
+        .all()
+    )
+    sync_state = _servicenow_export_state(db, exam, provider_name="custom_export")
+
+    return templates.TemplateResponse(request=request, name="teacher/exam_export.html", context={
+        "user": current_user,
+        "exam": exam,
+        "config": cfg,
+        "metadata": metadata,
+        "fields": fields,
+        "field_mapping": mapping,
+        "records": records,
+        "sync_state": sync_state,
+        "message": request.query_params.get("message"),
+        "error": request.query_params.get("error"),
+        "result_count": db.query(models.ExamResult).filter_by(exam_id=exam.id).count(),
+    })
+
+
+@router.post("/exam/{exam_id}/export/save")
+async def export_save(
+    exam_id: int,
+    request: Request,
+    endpoint_url: str = Form(""),
+    method: str = Form("POST"),
+    payload_format: str = Form("json"),
+    auth_type: str = Form("none"),
+    auth_token: str = Form(""),
+    auth_username: str = Form(""),
+    auth_password: str = Form(""),
+    api_key_header: str = Form("X-API-Key"),
+    api_key: str = Form(""),
+    headers_text: str = Form(""),
+    is_enabled: Optional[str] = Form(None),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_teacher)
+):
+    import json as _json
+    import urllib.parse as _urlparse
+    from modules.integrations.service import IntegrationService
+
+    exam = _require_owned_exam(db, exam_id, current_user, status_code=403,
+                               detail="Not authorized or Exam not found")
+    org_id = exam.organization_id or current_user.organization_id
+    cfg = IntegrationService.get_or_create_config(db, "custom_export", org_id)
+
+    # Field mapping comes in as <source field>__map=<their field name>.
+    form = await request.form()
+    mapping = {}
+    for key, value in form.multi_items():
+        if key.endswith("__map") and (value or "").strip():
+            mapping[key[: -len("__map")]] = value.strip()
+
+    headers = {}
+    for line in (headers_text or "").splitlines():
+        if ":" in line:
+            name, _, value = line.partition(":")
+            if name.strip():
+                headers[name.strip()] = value.strip()
+
+    credentials = {}
+    if auth_type == "bearer":
+        credentials = {"token": auth_token.strip()}
+    elif auth_type == "basic":
+        credentials = {"username": auth_username.strip(), "password": auth_password}
+    elif auth_type == "api_key":
+        credentials = {"header": api_key_header.strip() or "X-API-Key", "key": api_key.strip()}
+
+    cfg.base_url = (endpoint_url or "").strip()
+    cfg.auth_type = auth_type or "none"
+    cfg.encrypted_credentials = _json.dumps(credentials) if credentials else None
+    cfg.config_metadata = _json.dumps({
+        "method": (method or "POST").upper(),
+        "payload_format": (payload_format or "json").lower(),
+        "headers": headers,
+        "field_mapping": mapping,
+    })
+    cfg.is_enabled = is_enabled is not None
+    db.commit()
+    _audit(db, current_user, "exam.export.configure", "exam", exam.id, request=request,
+           metadata={"endpoint": _urlparse.urlparse(cfg.base_url).netloc, "format": payload_format,
+                     "enabled": cfg.is_enabled})
+    return RedirectResponse(url=f"/teacher/exam/{exam_id}/export?message=Export+settings+saved", status_code=302)
+
+
+@router.post("/exam/{exam_id}/export/test")
+def export_test(
+    exam_id: int,
+    request: Request,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_teacher)
+):
+    import urllib.parse as _urlparse
+    from modules.integrations.service import IntegrationService
+    from fastapi import HTTPException as _HTTPException
+
+    try:
+        out = IntegrationService.export_results_to(db, "custom_export", exam_id, current_user, dry_run=True)
+        detail = (out.get("result") or {}).get("message") or "Dry run finished."
+        message = f"Dry run: {detail} ({out.get('would_send', 0)} record(s) would be sent)"
+        return RedirectResponse(url=f"/teacher/exam/{exam_id}/export?message={_urlparse.quote(message)}", status_code=302)
+    except _HTTPException as exc:
+        return RedirectResponse(url=f"/teacher/exam/{exam_id}/export?error={_urlparse.quote(str(exc.detail))}", status_code=302)
+    except Exception as exc:
+        return RedirectResponse(url=f"/teacher/exam/{exam_id}/export?error={_urlparse.quote(str(exc)[:200])}", status_code=302)
+
+
+@router.post("/exam/{exam_id}/export/run")
+def export_run(
+    exam_id: int,
+    request: Request,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_teacher)
+):
+    import urllib.parse as _urlparse
+    from modules.integrations.service import IntegrationService
+    from fastapi import HTTPException as _HTTPException
+
+    try:
+        out = IntegrationService.export_results_to(db, "custom_export", exam_id, current_user)
+        message = (f"Export {out.get('status')}: {out.get('records_synced', 0)} sent, "
+                   f"{out.get('records_failed', 0)} failed")
+        _audit(db, current_user, "exam.export.run", "exam", exam_id, request=request, metadata=out)
+        return RedirectResponse(url=f"/teacher/exam/{exam_id}/export?message={_urlparse.quote(message)}", status_code=302)
+    except _HTTPException as exc:
+        return RedirectResponse(url=f"/teacher/exam/{exam_id}/export?error={_urlparse.quote(str(exc.detail))}", status_code=302)
+    except Exception as exc:
+        return RedirectResponse(url=f"/teacher/exam/{exam_id}/export?error={_urlparse.quote(str(exc)[:200])}", status_code=302)
+
+
+@router.post("/exam/{exam_id}/export/import")
+def export_import(
+    exam_id: int,
+    request: Request,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_teacher)
+):
+    import urllib.parse as _urlparse
+    from modules.integrations.service import IntegrationService
+    from fastapi import HTTPException as _HTTPException
+
+    try:
+        out = IntegrationService.import_results_from(db, "custom_export", exam_id, current_user)
+        message = (f"Imported: {out.get('records_read', 0)} record(s) read, {out.get('updated', 0)} matched, "
+                   f"{out.get('unmatched_count', 0)} unmatched")
+        _audit(db, current_user, "exam.export.import", "exam", exam_id, request=request, metadata=out)
+        return RedirectResponse(url=f"/teacher/exam/{exam_id}/export?message={_urlparse.quote(message)}", status_code=302)
+    except _HTTPException as exc:
+        return RedirectResponse(url=f"/teacher/exam/{exam_id}/export?error={_urlparse.quote(str(exc.detail))}", status_code=302)
+    except Exception as exc:
+        return RedirectResponse(url=f"/teacher/exam/{exam_id}/export?error={_urlparse.quote(str(exc)[:200])}", status_code=302)
 
 
 @router.post("/exam/{exam_id}/student/{student_id}/end_attempt")
