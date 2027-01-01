@@ -2805,3 +2805,31 @@ become out of date rather than a regression.
   old markup. It checks the label instead. With that, the full suite is **74 of
   75 modules green**; the only red is `testing.test_postgres_staging`, which
   needs its own Postgres URL and has failed that way all run.
+
+## Cycle 74 - forced endings, and the ServiceNow export states
+
+- **C74-1 (verified, no fix needed) a candidate whose attempt is ended for them
+  gets a clean answer.** There is no teacher "end this attempt" action in the
+  product: the only forced endings are the candidate's own timer/violation
+  auto-submit and the worker's expiry finalization. Driving the worker path
+  against a live session: the next answer save returns **400 "Attempt already
+  completed or expired. Answer rejected."**, the exam page already handles that
+  by locking the question and stopping the retry loop (`pushAnswer`), submitting
+  redirects to the dashboard, reopening the exam redirects too, and the report
+  page loads. Nothing 500s, nothing silently accepts an answer after the end.
+- **C74-2 (S3, feature gap) a teacher cannot end an attempt.** The monitor page
+  has no terminate action and no endpoint exists for one. If a candidate's
+  connection dies mid-exam, the teacher's only options are to wait for the
+  deadline or let the worker expire it. Logged as a product decision rather than
+  a bug.
+- **C74-3 (S3, feature gap) the ServiceNow export has no UI.** Sync, history and
+  retry are API-only (`/api/v1/integrations/servicenow/{sync,history,retry/{id}}`);
+  no page renders a sync state, so a teacher cannot see that an export failed or
+  retry it without calling the API. The states themselves are sound and are now
+  tested: a provider outage answers **failed** with one failed record per result
+  carrying the error (not a 500), a partial run answers **partial_success** with
+  one synced and one failed record, a never-synced assessment has an empty
+  history, and a retry after an outage syncs the same record (attempts 1 to 2)
+  without creating a second one for the same result.
+
+Tests: `testing/test_phase60_servicenow_states.py`, 4 tests.
