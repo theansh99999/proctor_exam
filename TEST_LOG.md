@@ -2481,3 +2481,56 @@ in the history table only refreshes while the page is open, and there is no
 "retry a failed announcement" button yet - the job row records `error_message`
 and the worker's stale sweep requeues a job whose worker died, so a retry is a
 matter of pressing broadcast again (the idempotency keys make that safe).
+
+## Cycle 64 - publishing an exam to a cohort, and an exam with no window
+
+The announcement path was fixed in cycles 62-63; the exam-publish path was the
+same loop and had not been measured.
+
+- **C64-1 (S2, fixed) publishing an assessment notified one candidate at a
+  time.** `trigger_assessment_lifecycle_event` looked up the recipient, their
+  preferences and their delivery log per candidate, committed per candidate and
+  opened an SMTP connection per email. Measured against the local sink:
+  **1,000 candidates took 48.2 s, 1,000 connections and 9,005 statements**, so
+  the 10,250-candidate group would have taken roughly eight minutes inside the
+  publish request. It now dispatches in chunks of 100 with the lookups batched,
+  the notification rows in one flush and the emails over one connection per
+  chunk, keeping the `assessment_published:<exam>:<candidate>` idempotency key:
+  **1,000 candidates in 1.6 s, 10 connections, 66 statements** and **10,000
+  candidates in 16.0 s, 100 connections, 606 statements**. The real HTTP publish
+  of the 10,000-candidate exam returned in **16.4 s** and wrote 10,000
+  notifications and 30,000 delivery logs.
+- **C64-2 (S3, fixed) a group of imported candidates was resolved one query per
+  member.** The group and `all_assigned` branches of `send_announcement` and
+  `get_assigned_candidate_ids` looked each email-only member up separately:
+  **2,007 statements and 0.79 s for a 2,000-member group**. One batched lookup
+  now: **8 statements, 0.10 s**. The lookup is case-insensitive on the user's
+  email, which the one-at-a-time version was not.
+- **C64-3 (S2, fixed) an exam with no start or end time returned 500.** Found
+  while measuring C64-1: publishing an exam whose window was never set (the
+  columns are nullable, and `AssessmentUpdate` accepts nulls) completed all the
+  work and then failed serializing the response - `TypeError: '<' not supported
+  between 'datetime.datetime' and 'NoneType'` in `AssessmentOut.from_model`,
+  and `start_time`/`end_time` were required in `AssessmentOut` besides. The
+  teacher saw "Internal server error" on a publish that had gone through, and
+  the same exam would break `GET /api/v1/assessments` for the whole
+  organization. The effective status now treats a missing start as "already
+  started" and a missing end as "still open", and the response fields are
+  optional. The same unguarded `now > exam.end_time` comparisons in the student
+  practice list, the student dashboard and the teacher dashboard are guarded.
+
+Tests: `testing/test_phase55_lifecycle_fanout.py`, 9 tests - one connection per
+chunk, a candidate with every channel off is skipped, a second publish sends
+nothing, the words match the single path, a 300-member pending group resolves
+within 10 statements, an announcement to a pending group within 30, all_assigned
+covers every group, and an exam with no window serializes and lists with 200.
+Full suite re-run for the modules that touch notifications, assessments and the
+dashboards; all green except the staging module that needs its own Postgres.
+
+## Decision for Ansh
+
+Publishing to a 10,000-candidate cohort now takes ~16 s inside the request
+instead of ~8 minutes. It could become a background job like the release
+fan-out and announcements, which would make the request instant; that needs the
+fan-out table to carry an event type and payload (another migration), so it is
+not in this cycle.

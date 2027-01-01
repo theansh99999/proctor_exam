@@ -1311,7 +1311,7 @@ def view_student_profile(
 
             total_possible_score += exam_max_marks
 
-        elif now > to_utc(exam.end_time):
+        elif exam.end_time and now > to_utc(exam.end_time):
 
             status = "missed"
 

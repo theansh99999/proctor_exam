@@ -87,8 +87,11 @@ class AssessmentOut(BaseModel):
     group_id: Optional[int] = None
     organization_id: Optional[int] = None
     creator_id: Optional[int] = None
-    start_time: datetime
-    end_time: datetime
+    # The columns are nullable: an exam can be published without a window, and
+    # an update can clear one. A required datetime here made the response fail
+    # validation - a 500 after the publish had already gone through.
+    start_time: Optional[datetime] = None
+    end_time: Optional[datetime] = None
     duration_minutes: int
     timer_type: str
     default_marks: float
@@ -135,12 +138,15 @@ class AssessmentOut(BaseModel):
         else:
             st = to_utc(exam.start_time)
             et = to_utc(exam.end_time)
-            if now < st:
+            # A published exam can carry no window at all (the column is
+            # nullable and an update may clear it). Comparing against None
+            # raised, and the 500 landed after the work was already done.
+            if st is not None and now < st:
                 eff_status = "scheduled"
-            elif st <= now <= et:
-                eff_status = "active"
-            else:
+            elif et is not None and now > et:
                 eff_status = "completed"
+            else:
+                eff_status = "active"
 
         def _parse(val):
             if val is None:
