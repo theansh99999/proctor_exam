@@ -12,6 +12,67 @@
     </div>
 </div>
 
+{% if message %}
+<div class="alert alert-info alert-dismissible fade show" role="alert">
+    {{ message }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endif %}
+
+<!-- Candidates still taking the exam: the one place an attempt that has stalled
+     can be ended. -->
+<div class="card glass-card border-0 shadow-sm mb-4" id="in-progress-card">
+    <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+                <h5 class="fw-bold mb-0">In progress now <span class="badge bg-primary bg-opacity-25 text-primary border border-primary ms-1">{{ in_progress_count }}</span></h5>
+                <p class="text-muted small mb-0">Ending an attempt finalizes it and grades it as it stands.</p>
+            </div>
+        </div>
+        {% if in_progress %}
+        <div class="table-responsive" style="max-height: 320px; overflow-y: auto;">
+            <table class="table table-hover align-middle mb-0" id="in_progress_table">
+                <thead style="position: sticky; top: 0; background-color: var(--surface-color); z-index: 1;">
+                    <tr class="text-muted" style="font-size: 0.9rem; text-transform: uppercase;">
+                        <th class="py-2">Candidate</th>
+                        <th class="py-2">Started</th>
+                        <th class="py-2">Time left</th>
+                        <th class="py-2 text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in in_progress %}
+                    <tr>
+                        <td class="fw-bold py-2">{{ row.name }}</td>
+                        <td class="text-muted small py-2">{% if row.started_at %}{{ row.started_at.strftime('%I:%M %p') }}{% else %}-{% endif %}</td>
+                        <td class="py-2">
+                            {% if row.minutes_left is not none %}
+                            <span class="badge bg-secondary bg-opacity-25 text-body border border-secondary">{{ row.minutes_left }} min</span>
+                            {% else %}<span class="text-muted small">no deadline</span>{% endif %}
+                        </td>
+                        <td class="text-end py-2">
+                            <form method="post" action="/teacher/exam/{{ exam.id }}/student/{{ row.student_id }}/end_attempt" class="d-inline"
+                                  onsubmit="return confirm('End this attempt for {{ row.name }}? Their answers so far will be graded and they cannot continue.');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token_for_request(request) }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger fw-bold" id="end-attempt-{{ row.student_id }}">
+                                    End attempt
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if in_progress_count > in_progress|length %}
+        <p class="text-muted small mt-2 mb-0">Showing the first {{ in_progress|length }} of {{ in_progress_count }}.</p>
+        {% endif %}
+        {% else %}
+        <p class="text-muted mb-0">Nobody is taking this assessment right now.</p>
+        {% endif %}
+    </div>
+</div>
+
 <!-- Result-release notifications: the release is instant, the notifications
      go out from the worker, so the page reports their progress here. -->
 <div id="releaseFanout" class="alert alert-info d-none align-items-center justify-content-between gap-3">

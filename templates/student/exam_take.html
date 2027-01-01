@@ -2155,9 +2155,11 @@
                 if (result.ok) {
                     pendingAnswers.delete(qid);
                 } else if (result.rejected) {
-                    // The server will never accept it (expired or locked); stop retrying.
+                    // The server will never accept it (expired, locked, or the
+                    // examiner ended the attempt); stop retrying and say why.
                     pendingAnswers.delete(qid);
                     lockQuestionById(payload.question_id);
+                    showAttemptEndedNotice(result.detail);
                 }
             } catch (netErr) {
                 break;   // still offline; the next tick tries again
@@ -2234,6 +2236,17 @@
     }
 
 
+
+    function showAttemptEndedNotice(detail) {
+        if (document.getElementById('attemptEndedNotice')) return;
+        const banner = document.createElement('div');
+        banner.id = 'attemptEndedNotice';
+        banner.className = 'alert alert-danger position-fixed top-0 start-50 translate-middle-x mt-3 shadow-lg';
+        banner.style.zIndex = '2000';
+        banner.setAttribute('role', 'alert');
+        banner.innerText = detail || 'This attempt has ended. Your answers so far are saved.';
+        document.body.appendChild(banner);
+    }
 
     function lockQuestionById(qId) {
 

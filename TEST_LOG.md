@@ -2965,3 +2965,33 @@ formula escaping).
 
 Tests: `testing/test_phase59_teacher_pages_volume.py` gains the announcement
 paging test.
+
+## Cycle 83 - a teacher can end an attempt
+
+- **C83-1 (S2, feature) there was no way to end a candidate's attempt.** If a
+  candidate's connection died mid-exam, the only options were to wait for the
+  deadline or let the worker expire it. The monitor now lists who is taking the
+  assessment right now (candidate, start time, minutes left, bounded to the first
+  50 of the count) and gives each row an **End attempt** button, behind a
+  confirm. `POST /teacher/exam/{id}/student/{id}/end_attempt` checks the teacher
+  owns the exam (403) and the candidate is one of its candidates (404), then
+  finalizes the in-progress session through the same path an auto-submit uses -
+  one submission, graded as it stands, session `completed` with
+  `submission_type="force_end"` - and writes an `exam.attempt.force_end` audit
+  row. Ending an attempt that is not running says so instead of pretending.
+- **C83-2 (S3, fixed) the candidate was not told why their answer was refused.**
+  Their page already locked the question on a 400; now the server says "Your
+  examiner ended this attempt." and the page shows that in a banner.
+
+Verified on a real server with two candidates mid-exam: the teacher's end
+answered in **0.07 s**, the candidate's next save got 400 with that message, their
+submit redirected to the dashboard, there was **exactly one submission** (score
+1.0, the one answer they had given), the session is `completed`/`force_end`, one
+audit row exists, the second candidate was untouched, the teacher's report
+rendered (22 KB), and the monitor showed the remaining candidate with the End
+attempt control. Screenshot: `/downloads/c91-monitor-in-progress.png`.
+
+Tests: `testing/test_phase64_force_end.py`, 7 tests - finalizes once and grades,
+a second end creates nothing, the candidate is told, the report renders, another
+organization's teacher gets 403 with the attempt untouched, a candidate outside
+the exam gets 404, and ending nothing says so.

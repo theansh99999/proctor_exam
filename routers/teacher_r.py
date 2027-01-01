@@ -175,6 +175,48 @@ def _servicenow_export_state(db: Session, exam) -> dict:
     }
 
 
+def _student_in_exam_scope(db, exam, student) -> bool:
+    """Is this candidate one of the exam's candidates?
+
+    The teacher already owns the exam; this stops a teacher ending an attempt for
+    a candidate who was never assigned to it.
+    """
+    group_ids = []
+    if getattr(exam, "group_id", None):
+        group_ids.append(exam.group_id)
+    for assignment in db.query(models.AssessmentAssignment).filter(
+        models.AssessmentAssignment.assessment_id == exam.id,
+        models.AssessmentAssignment.group_id.isnot(None),
+    ).all():
+        group_ids.append(assignment.group_id)
+
+    if group_ids:
+        member = db.query(models.GroupMember).filter(
+            models.GroupMember.group_id.in_(group_ids),
+            or_(
+                models.GroupMember.student_id == student.id,
+                models.GroupMember.student_email == student.email,
+            ),
+        ).first()
+        if member is not None:
+            return True
+
+    direct = db.query(models.AssessmentAssignment).filter(
+        models.AssessmentAssignment.assessment_id == exam.id,
+        models.AssessmentAssignment.candidate_id == student.id,
+    ).first()
+    if direct is not None:
+        return True
+
+    # A candidate who already has a session or a submission for this exam is in
+    # scope by definition.
+    has_session = db.query(models.ExamSession).filter(
+        models.ExamSession.exam_id == exam.id,
+        models.ExamSession.student_id == student.id,
+    ).first()
+    return has_session is not None
+
+
 def is_open_now(exam, now) -> bool:
     """Is the exam open at `now`? A missing bound is not a closed exam."""
     from time_utils import to_utc
@@ -3124,6 +3166,57 @@ def api_edit_exam(
 
 
 
+@router.post("/exam/{exam_id}/student/{student_id}/end_attempt")
+def end_attempt(
+    exam_id: int,
+    student_id: int,
+    request: Request,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_teacher)
+):
+    """End a candidate's attempt for them, graded as it stands.
+
+    There was no way to do this at all: if a candidate's connection died
+    mid-exam the teacher could only wait for the deadline. The attempt is
+    finalized through the same path an auto-submit uses, so it produces exactly
+    one submission, and the audit row says who ended it.
+    """
+    from fastapi import HTTPException as _HTTPException
+    from routers.student_r import finalize_exam_session
+
+    exam = _require_owned_exam(db, exam_id, current_user, status_code=403,
+                               detail="Not authorized or Exam not found")
+    student = db.query(models.User).filter(
+        models.User.id == student_id, models.User.role == "student"
+    ).first()
+    if student is None or not _student_in_exam_scope(db, exam, student):
+        raise _HTTPException(status_code=404, detail="Candidate not found for this assessment")
+
+    exam_session = db.query(models.ExamSession).filter(
+        models.ExamSession.exam_id == exam_id,
+        models.ExamSession.student_id == student_id,
+        models.ExamSession.status == "in_progress",
+    ).first()
+    if exam_session is None:
+        # Already ended, or never started: nothing to do, and saying so is the
+        # honest answer rather than pretending an attempt was ended.
+        return RedirectResponse(
+            url=f"/teacher/exam/{exam_id}/monitor?message=No+attempt+in+progress+for+that+candidate",
+            status_code=302,
+        )
+
+    submission = finalize_exam_session(
+        db, exam_session, student, exam, submission_type="force_end"
+    )
+    db.commit()
+    _audit(db, current_user, "exam.attempt.force_end", "exam", exam_id, request=request,
+           metadata={"student_id": student_id, "submission_id": getattr(submission, "id", None)})
+    return RedirectResponse(
+        url=f"/teacher/exam/{exam_id}/monitor?message=Attempt+ended+for+{student.name}",
+        status_code=302,
+    )
+
+
 @router.get("/exam/{exam_id}/monitor", response_class=HTMLResponse)
 
 def monitor_exam_live(exam_id: int, request: Request, page: int = 1, page_size: int = 10, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
@@ -3183,9 +3276,49 @@ def monitor_exam_live(exam_id: int, request: Request, page: int = 1, page_size: 
 
     page_rows = live_submissions[(page - 1) * page_size:(page - 1) * page_size + page_size]
 
+    # Who is still taking it right now: the only place a teacher can end an
+    # attempt that has stalled. Bounded, because a whole cohort can be in flight.
+    in_progress_rows = (
+        db.query(models.ExamSession)
+        .filter(models.ExamSession.exam_id == exam_id,
+                models.ExamSession.status == "in_progress")
+        .order_by(models.ExamSession.started_at)
+        .limit(50)
+        .all()
+    )
+    in_progress_ids = [row.student_id for row in in_progress_rows]
+    names = {
+        user.id: user.name
+        for user in db.query(models.User).filter(models.User.id.in_(in_progress_ids or [0])).all()
+    }
 
+    in_progress_count = (
+        db.query(func.count(models.ExamSession.id))
+        .filter(models.ExamSession.exam_id == exam_id,
+                models.ExamSession.status == "in_progress")
+        .scalar()
+    ) or 0
+
+    in_progress = []
+    for session_row in in_progress_rows:
+        deadline = to_utc(session_row.overall_deadline)
+        in_progress.append({
+            "student_id": session_row.student_id,
+            "name": names.get(session_row.student_id) or f"Candidate {session_row.student_id}",
+            "started_at": to_utc(session_row.started_at),
+            "deadline": deadline,
+            "minutes_left": max(0, int((deadline - utc_now()).total_seconds() // 60)) if deadline else None,
+        })
+
+    message = request.query_params.get("message")
 
     return templates.TemplateResponse(request=request, name="teacher/exam_monitor.html", context={
+
+        "message": message,
+
+        "in_progress": in_progress,
+
+        "in_progress_count": in_progress_count,
 
         "user": current_user,
 

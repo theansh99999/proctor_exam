@@ -2168,6 +2168,12 @@ def save_question_answer(
 
         if completed_sess:
 
+            # An examiner can end an attempt from the monitor; the candidate
+            # should be told that, not just that the attempt is over.
+            if getattr(completed_sess, "submission_type", None) == "force_end":
+
+                raise HTTPException(status_code=400, detail="Your examiner ended this attempt. Answer rejected.")
+
             raise HTTPException(status_code=400, detail="Attempt already completed or expired. Answer rejected.")
 
 
