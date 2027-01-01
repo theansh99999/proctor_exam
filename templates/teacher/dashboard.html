@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_pager.html" import pager %}
 
 {% block content %}
 <div class="card glass-card border-0 shadow-sm mb-5 position-relative overflow-hidden" style="background: linear-gradient(135deg, rgba(79, 70, 229, 0.08) 0%, rgba(16, 185, 129, 0.08) 100%);">
@@ -368,7 +369,10 @@
                     {% endfor %}
                 </div>
                 <!-- Pagination -->
-                <div id="exams-list-pagination" class="d-flex justify-content-center mt-2 pagination-container"></div>
+                {{ pager(exams_page_window, exams_total_pages, exams_page, exams_page_size) }}
+                {% if exams_total_pages > 1 %}
+                <p class="text-center text-muted small mb-0">Page {{ exams_page }} of {{ exams_total_pages }} &middot; {{ total_exams }} exams</p>
+                {% endif %}
             </div>
         </div>
     </div>

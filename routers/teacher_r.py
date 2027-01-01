@@ -191,7 +191,7 @@ def calculate_exam_max_marks(questions: list, default_marks: float) -> float:
 
 @router.get("/dashboard", response_class=HTMLResponse)
 
-def dashboard(request: Request, students_page: int = 1, students_page_size: int = 5, students_q: str = "", db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def dashboard(request: Request, students_page: int = 1, students_page_size: int = 5, students_q: str = "", exams_page: int = 1, exams_page_size: int = 9, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     groups = _my_groups(db, current_user)
 
@@ -538,15 +538,35 @@ def dashboard(request: Request, students_page: int = 1, students_page_size: int 
 
 
 
+    # The exam repository is the list that grows with the program: it is paged,
+    # while every count above it still covers all of the teacher's exams.
+    total_exams = len(exams)
+
+    exams_page_size = max(1, min(int(exams_page_size or 9), 100))
+
+    exams_total_pages = max(1, (total_exams + exams_page_size - 1) // exams_page_size)
+
+    exams_page = max(1, min(int(exams_page or 1), exams_total_pages))
+
+    exams_page_rows = exams[(exams_page - 1) * exams_page_size: exams_page * exams_page_size]
+
     return templates.TemplateResponse(request=request, name="teacher/dashboard.html", context={
 
         "user": current_user,
 
         "groups": groups,
 
-        "exams": exams,
+        "exams": exams_page_rows,
 
-        "total_exams": len(exams),
+        "exams_page": exams_page,
+
+        "exams_page_size": exams_page_size,
+
+        "exams_total_pages": exams_total_pages,
+
+        "exams_page_window": _page_window(exams_page, exams_total_pages),
+
+        "total_exams": total_exams,
 
         "total_students": total_students,
 

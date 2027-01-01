@@ -79,3 +79,40 @@ class TeacherVolumeCase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTheListsPageAtVolume(TeacherVolumeCase):
+    def _exams(self, count):
+        for i in range(count):
+            self.db.add(models.Exam(
+                title=f"Vol Exam {i:03d}", group_id=self.group.id, creator_id=self.teacher.id,
+                organization_id=self.org.id, duration_minutes=30, status="published",
+                start_time=None, end_time=None,
+            ))
+        self.db.commit()
+
+    def test_the_dashboard_pages_the_exam_repository(self):
+        self._exams(40)
+        response = self.client.get("/teacher/dashboard")
+        self.assertEqual(response.status_code, 200, response.text[:300])
+        self.assertLessEqual(response.text.count('class="card bg-transparent border border-secondary border-opacity-25 rounded-3 hover-shadow-sm filter-item"'),
+                             9, "one page of exam cards")
+        self.assertIn("Page 1 of", response.text)
+        second = self.client.get("/teacher/dashboard?exams_page=2")
+        self.assertEqual(second.status_code, 200)
+        self.assertNotEqual(response.text, second.text)
+
+    def test_the_admin_results_page_pages_and_totals_everything(self):
+        admin = models.User(email="vol-admin@example.com", name="Vol Admin", role="admin",
+                            organization_id=self.org.id, password_hash=auth.get_password_hash("Pass123!"))
+        self.db.add(admin); self.db.commit()
+        self._exams(40)
+        token = auth.create_access_token({"sub": admin.email})
+        from fastapi.testclient import TestClient
+        import main as app_main
+        client = TestClient(app_main.app)
+        client.cookies.set("access_token", token)
+        response = client.get("/admin/results")
+        self.assertEqual(response.status_code, 200, response.text[:300])
+        self.assertIn("Page 1 of", response.text)
+        self.assertLess(len(response.content), 200_000)

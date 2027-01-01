@@ -2683,3 +2683,27 @@ Tests: `testing/test_phase59_teacher_pages_volume.py`, 3 tests - 120 flags page
 and stay under 120 KB with a pager, and the dashboard and assessments page render
 with a null-window exam. Re-ran the route-regression, dashboard, exam, audit and
 both student modules: green.
+
+## Cycle 69 - the dashboard repository and the admin results table
+
+- **C69-1 (S2, fixed) the teacher dashboard rendered every exam it could see.**
+  1,123.5 KB with 212 exams, against a dead pagination placeholder in the
+  template. The repository is paged now (9 cards per page) while the tiles above
+  it still count every exam: **138.5 KB**, pager reading "Page 1 of 24 · 212
+  exams". Checked visually in a real browser: the Live Monitoring Center shows
+  both open exams (including the null-window one, reading "No deadline"), the
+  tiles read 212 exams / 12,251 students / 2 active, and page two loads.
+- **C69-2 (S3, fixed) the admin results table loaded every submission to count
+  them.** It fetched all submissions for every assessment in the organization to
+  compute per-exam counts, passes and averages, then rendered every assessment:
+  206.9 KB, 213 rows, no pager. The counts are aggregated in SQL now (one grouped
+  count/avg and one conditional-sum pass, both joined through the exam for the
+  passing mark) and the table pages at 25: **38.6 KB in 0.03 s**.
+- **C69-3 (S3, open) the teacher dashboard takes ~3.5 s at the 10k volume.** The
+  payload is fixed; the time is in the queries behind the tiles and the student
+  list (10k students, 10k submissions, 115k flags for this teacher). Not
+  profiled yet - the next sweep should instrument it rather than guess.
+
+Tests: `testing/test_phase59_teacher_pages_volume.py` now has 8 tests, adding the
+dashboard repository paging and the admin results paging with totals over every
+assessment.

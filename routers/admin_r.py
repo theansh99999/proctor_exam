@@ -5,6 +5,7 @@ HTML UI Routes for Phase 10: Platform Administration & System Configuration.
 """
 from fastapi import APIRouter, Request, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 from typing import Optional
 
@@ -33,6 +34,24 @@ def require_super_admin_ui(request: Request, db: Session = Depends(database.get_
 
 
 # ── Super Admin Dashboard ──────────────────────────────────────────────────────
+
+def _page_window(page: int, total_pages: int, span: int = 2):
+    """The page numbers to show around the current one, None for a gap."""
+    if total_pages <= 1:
+        return []
+    pages = {1, total_pages}
+    for p in range(page - span, page + span + 1):
+        if 1 <= p <= total_pages:
+            pages.add(p)
+    window = []
+    previous = 0
+    for p in sorted(pages):
+        if previous and p - previous > 1:
+            window.append(None)
+        window.append(p)
+        previous = p
+    return window
+
 
 @router.get("/dashboard", response_class=HTMLResponse)
 def admin_dashboard(
@@ -184,6 +203,8 @@ def admin_org_settings(
 def admin_results(
     request: Request,
     teacher_id: Optional[int] = Query(None),
+    page: int = 1,
+    page_size: int = 25,
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(require_admin_ui)
 ):
@@ -208,13 +229,37 @@ def admin_results(
     teachers = {u.id: u for u in db.query(models.User).filter(models.User.id.in_(teacher_ids)).all()} if teacher_ids else {}
 
     exam_ids = [e.id for e in exams]
-    submissions = (
-        db.query(models.Submission).filter(models.Submission.exam_id.in_(exam_ids)).all()
-        if exam_ids else []
-    )
-    by_exam = {}
-    for submission in submissions:
-        by_exam.setdefault(submission.exam_id, []).append(submission)
+
+    # Counts, averages and passes are aggregated in the database. Loading every
+    # submission to count them cost a 10,000-row fetch for one page of a table.
+    counts = {}
+    passes = {}
+    if exam_ids:
+        for exam_id, total, average in (
+            db.query(
+                models.Submission.exam_id,
+                func.count(models.Submission.id),
+                func.avg(models.Submission.score),
+            )
+            .filter(models.Submission.exam_id.in_(exam_ids))
+            .group_by(models.Submission.exam_id)
+            .all()
+        ):
+            counts[exam_id] = (total or 0, float(average or 0))
+        for exam_id, passed in (
+            db.query(
+                models.Submission.exam_id,
+                func.sum(case((models.Submission.score >= models.Exam.passing_marks, 1), else_=0)),
+            )
+            .join(models.Exam, models.Exam.id == models.Submission.exam_id)
+            .filter(
+                models.Submission.exam_id.in_(exam_ids),
+                models.Exam.passing_marks > 0,
+            )
+            .group_by(models.Submission.exam_id)
+            .all()
+        ):
+            passes[exam_id] = int(passed or 0)
 
     rows = []
     for exam in exams:
@@ -222,24 +267,29 @@ def admin_results(
         teacher = teachers.get(exam.creator_id) or (teachers.get(group.teacher_id) if group else None)
         if teacher_id and (teacher is None or teacher.id != teacher_id):
             continue
-        exam_submissions = by_exam.get(exam.id, [])
+        total, average = counts.get(exam.id, (0, 0.0))
         passing = exam.passing_marks or 0.0
-        passed = sum(1 for s in exam_submissions if (s.score or 0) >= passing) if passing > 0 else 0
-        failed = len(exam_submissions) - passed
-        scores = [s.score or 0 for s in exam_submissions]
+        passed = passes.get(exam.id, 0) if passing > 0 else 0
+        failed = total - passed
         rows.append({
             "exam": exam,
             "teacher_name": teacher.name if teacher else "Unassigned",
             "teacher_id": teacher.id if teacher else None,
             "group_name": group.name if group else "Direct",
-            "candidates": len(exam_submissions),
+            "candidates": total,
             "passed": passed,
             "failed": failed,
-            "average": round(sum(scores) / len(scores), 2) if scores else 0.0,
+            "average": round(average, 2),
             "passing_marks": passing,
         })
 
     teacher_list = sorted(teachers.values(), key=lambda u: (u.name or "").lower())
+
+    # The table is paged; the totals below it cover every assessment.
+    page_size = max(1, min(int(page_size or 25), 100))
+    total_pages = max(1, (len(rows) + page_size - 1) // page_size)
+    page = max(1, min(int(page or 1), total_pages))
+    page_rows = rows[(page - 1) * page_size: page * page_size]
 
     return templates.TemplateResponse(
         request=request,
@@ -247,7 +297,11 @@ def admin_results(
         context={
             "user": current_user,
             "is_super_admin": super_admin,
-            "rows": rows,
+            "rows": page_rows,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+            "page_window": _page_window(page, total_pages),
             "teacher_list": teacher_list,
             "current_teacher_id": teacher_id,
             "total_assessments": len(rows),
