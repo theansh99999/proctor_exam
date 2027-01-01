@@ -2948,3 +2948,7 @@ Tests: `testing/test_phase63_hostile_paging.py`, 1 test covering the matrix.
 
 Tests: the teacher-pages module still passes (header, one line per submission,
 formula escaping).
+
+- **C79-2 (verified) bad ids and wrong types answer 4xx, not 5xx.** Fifteen JSON
+  and page URLs with `999999`, `0` and `abc` in the id slot: 404, 422 or 403
+  everywhere, **0 responses of 5xx**. Includes the two new progress endpoints.

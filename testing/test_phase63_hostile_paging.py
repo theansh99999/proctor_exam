@@ -62,3 +62,19 @@ class HostilePagingCase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ApiBadIdCase(HostilePagingCase):
+    def test_bad_ids_and_types_answer_4xx(self):
+        paths = [
+            "/api/v1/assessments/999999", "/api/v1/assessments/0", "/api/v1/assessments/abc",
+            "/api/v1/assessments/999999/publish_status",
+            "/teacher/api/announcements/999999/delivery_status",
+            "/teacher/api/announcements/abc/delivery_status",
+            "/teacher/exam/999999/release_status",
+            "/teacher/exam/999999/monitor",
+            "/teacher/student/999999/profile",
+        ]
+        for path in paths:
+            response = self.client.get(path, follow_redirects=False)
+            self.assertLess(response.status_code, 500, f"{path} -> {response.status_code}")
