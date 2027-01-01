@@ -2911,3 +2911,17 @@ of the run, with the new ones covering the announcement job, the lifecycle
 fan-out and its job, the student null-window and pagination fixes, the teacher
 pages at volume, the ServiceNow export states and panel, and the scope of the new
 progress endpoints.
+
+## Cycle 79 - hostile page numbers
+
+- **C79-1 (S3, fixed) `?page=0` was a 500.** `/teacher/assessments?page=0` and
+  `?page=-3` (and the same on the question bank) computed `(page - 1) * limit`
+  and sent it to PostgreSQL as a negative OFFSET, which it refuses:
+  `InvalidRowCountInResultOffsetClause`. Anybody can type that URL. Both clamp
+  the page before building the offset.
+  Swept nine hostile query strings (`page=0`, `page=-3`, `page=999999`,
+  `page_size=0`, `page_size=-5`, `page_size=100000`, `exams_page=0`,
+  `students_page=-2`) across every paged page for all three roles: **0 problems**
+  - no 500s and nothing over 2 MB.
+
+Tests: `testing/test_phase63_hostile_paging.py`, 1 test covering the matrix.

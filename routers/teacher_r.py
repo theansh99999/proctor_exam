@@ -689,6 +689,10 @@ def view_assessments(
 
     limit = 10
 
+    # A hand-typed or scripted ?page=0 used to reach SQL as a negative OFFSET,
+    # which Postgres rejects with a 500.
+    page = max(1, int(page or 1))
+
     skip = (page - 1) * limit
 
     exams, total_count = AssessmentService.list_assessments(
@@ -802,6 +806,8 @@ def view_question_bank(
 ):
 
     limit = 15
+
+    page = max(1, int(page or 1))
 
     skip = (page - 1) * limit
 
