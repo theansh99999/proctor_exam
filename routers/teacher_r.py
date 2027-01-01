@@ -2778,13 +2778,23 @@ def export_csv(exam_id: int, db: Session = Depends(database.get_db), current_use
         writer.writerow(["Student ID", "Student Name", "Email", "Score (%)", "Submitted At", "Total Cheat Warnings"])
         yield _flush()
 
+        row_count = 0
+
         for sub in submissions:
+
+            row_count += 1
 
             flag_count = flag_counts.get(sub.student_id, 0)
 
             submitted = sub.submitted_at.strftime('%Y-%m-%d %H:%M UTC') if sub.submitted_at else "not submitted"
             student = sub.student
             writer.writerow([sub.student_id, csv_cell(student.name if student else ""), csv_cell(student.email if student else ""), round(sub.score, 2), submitted, flag_count])
+            # Yield in batches: one chunk per row cost 10,000 chunks for a
+            # 10,000-row export.
+            if (row_count % 200) == 0:
+                yield _flush()
+
+        if buffer.getvalue():
             yield _flush()
 
     response = StreamingResponse(_rows(), media_type="text/csv")

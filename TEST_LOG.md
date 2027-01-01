@@ -2935,3 +2935,16 @@ Tests: `testing/test_phase63_hostile_paging.py`, 1 test covering the matrix.
   job left queued or running, and the sink counted 10,001 messages over 101
   connections. The one repeated address is the same person getting two different
   notifications (a lifecycle note and a result), not a duplicate send.
+
+## Cycle 81 - the export streamed one row per chunk
+
+- **C81-1 (S3, fixed) the streamed export sent 10,000 tiny chunks.** Cycle 72
+  made the CSV yield row by row, which fixed the memory but cost one chunk per
+  row. Measured against a real server with a streaming client: **time to first
+  byte 0.54 s, then 3.02 s to finish 612 KB**. Yielding 200 rows at a time:
+  **0.46 s to first byte, 0.56 s in total** for the same file. It is still
+  chunked (`transfer-encoding: chunked`, no `content-length`), so a big export
+  does not sit in memory.
+
+Tests: the teacher-pages module still passes (header, one line per submission,
+formula escaping).
