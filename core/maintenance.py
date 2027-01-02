@@ -92,7 +92,7 @@ def is_maintenance_mode(db: Optional[Session] = None) -> bool:
     _maintenance_cache["expires_at"] = now + CACHE_TTL_SECONDS
     try:
         from core.cache import cache_set
-        cache_set("platform:maintenance_mode", is_active, ttl=CACHE_TTL_SECONDS)
+        cache_set("platform:maintenance_mode", is_active, ttl_seconds=int(CACHE_TTL_SECONDS))
     except Exception:
         pass
     return is_active

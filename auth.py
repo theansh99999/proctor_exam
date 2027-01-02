@@ -99,6 +99,24 @@ def get_current_user_from_token(token: str, db: Session):
             raise credentials_exception
     except JWTError:
         raise credentials_exception
+    return get_user_from_claims(payload, db)
+
+
+def get_user_from_claims(payload: dict, db: Session):
+    """Load and validate the user a set of claims refers to.
+
+    Shared by the HTTP dependency and the WebSocket handshake, so a socket and a
+    request apply the same checks: existence, suspension, revocation and token
+    version.
+    """
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    email = payload.get("sub")
+    if email is None:
+        raise credentials_exception
     user = db.query(models.User).filter(models.User.email == email).first()
     if user is None:
         raise credentials_exception
@@ -111,7 +129,7 @@ def get_current_user_from_token(token: str, db: Session):
     if is_token_revoked(payload):
         raise credentials_exception
     token_version = payload.get("ver", 0)
-    if token_version != (getattr(user, "token_version", 0) or 0):
+    if user.token_version is not None and token_version != user.token_version:
         raise credentials_exception
     return user
 

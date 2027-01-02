@@ -83,23 +83,42 @@ def reset_hub() -> None:
     _hub = None
 
 
-def _extract_token(websocket: WebSocket) -> str:
+def _ws_claims(websocket: WebSocket):
+    """Resolve who is opening this socket.
+
+    Order: the session cookie (nothing secret in the URL), then a single-use
+    ticket (`?ticket=`, 60s, burned on first use), then the legacy `?token=`
+    which is refused in production because it writes a full bearer token into
+    every log between the browser and the server.
+    """
     cookie_token = websocket.cookies.get("access_token", "")
     if cookie_token.startswith("Bearer "):
-        return cookie_token[7:]
+        cookie_token = cookie_token[7:]
     if cookie_token:
-        return cookie_token
+        claims = auth.decode_token_claims(cookie_token)
+        if claims:
+            return claims
+
+    ticket = websocket.query_params.get("ticket", "")
+    if ticket:
+        from core.ws_ticket import redeem_ticket
+        claims = redeem_ticket(ticket)
+        if claims:
+            return claims
 
     query_token = websocket.query_params.get("token", "")
-    if query_token.startswith("Bearer "):
-        return query_token[7:]
     if query_token:
-        return query_token
+        import os
+        allowed = (os.getenv("WS_ALLOW_QUERY_TOKEN") or "").strip().lower() in ("1", "true", "yes", "on")
+        if allowed:
+            if query_token.startswith("Bearer "):
+                query_token = query_token[7:]
+            return auth.decode_token_claims(query_token)
 
     header_token = websocket.headers.get("authorization", "")
     if header_token.startswith("Bearer "):
-        return header_token[7:]
-    return ""
+        return auth.decode_token_claims(header_token[7:])
+    return None
 
 
 async def serve_teacher_socket(websocket: WebSocket, teacher_id: int) -> None:
@@ -109,8 +128,8 @@ async def serve_teacher_socket(websocket: WebSocket, teacher_id: int) -> None:
     Order matters: token, then role and ownership, then maintenance mode, and
     only then accept the connection.
     """
-    token = _extract_token(websocket)
-    if not token:
+    claims = _ws_claims(websocket)
+    if not claims:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
@@ -118,7 +137,7 @@ async def serve_teacher_socket(websocket: WebSocket, teacher_id: int) -> None:
     db_gen = db_fn()
     db = next(db_gen) if hasattr(db_gen, "__next__") else db_gen
     try:
-        user = auth.get_current_user_from_token(token, db)
+        user = auth.get_user_from_claims(claims, db)
     except Exception:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         if hasattr(db, "close"):
@@ -156,12 +175,25 @@ async def serve_teacher_socket(websocket: WebSocket, teacher_id: int) -> None:
         manager.disconnect(websocket, teacher_id)
 
 
-def service_ws_url(teacher_id: int, token: str) -> str:
-    """The service's own live-monitor socket URL, built from PROCTORING_BASE_URL."""
+def service_ws_url(teacher_id: int, user=None, token: str | None = None) -> str:
+    """The service's own live-monitor socket URL, built from PROCTORING_BASE_URL.
+
+    It carries a single-use ticket rather than the session token: the URL is
+    written to the service's access log, and a bearer token there is a full
+    session for anyone who reads the log. `token` is kept only so an older
+    caller does not crash; it is converted into a ticket when a user is given.
+    """
     base = config.base_url()
     scheme = "wss" if base.lower().startswith("https") else "ws"
     host_path = base.split("://", 1)[-1].rstrip("/")
-    return f"{scheme}://{host_path}/ws/{int(teacher_id)}?token={quote(token, safe='')}"
+    if user is not None:
+        from core.ws_ticket import issue_ticket
+        return f"{scheme}://{host_path}/ws/{int(teacher_id)}?ticket={quote(issue_ticket(user), safe='')}"
+    if token:
+        import os
+        if (os.getenv("WS_ALLOW_QUERY_TOKEN") or "").strip().lower() in ("1", "true", "yes", "on"):
+            return f"{scheme}://{host_path}/ws/{int(teacher_id)}?token={quote(token, safe='')}"
+    raise ValueError("service_ws_url needs a user (to mint a ticket) or WS_ALLOW_QUERY_TOKEN=true")
 
 
 async def relay_teacher_socket(websocket: WebSocket, teacher_id: int) -> None:
@@ -174,10 +206,22 @@ async def relay_teacher_socket(websocket: WebSocket, teacher_id: int) -> None:
     (/ws/teacher/{id}) and pipes it to the service's /ws/{teacher_id}, which
     authenticates the teacher with the same token and does the delivery.
     """
-    token = _extract_token(websocket)
-    if not token:
+    claims = _ws_claims(websocket)
+    if not claims:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
+    # Resolve the user so the service hop can carry a fresh single-use ticket.
+    db_fn = getattr(websocket.app, "dependency_overrides", {}).get(database.get_db, database.get_db)
+    db_gen = db_fn()
+    db = next(db_gen) if hasattr(db_gen, "__next__") else db_gen
+    try:
+        user = auth.get_user_from_claims(claims, db)
+    except Exception:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+    finally:
+        if hasattr(db, "close"):
+            db.close()
     try:
         import websockets
     except ImportError:  # pragma: no cover - websockets ships with uvicorn[standard]
@@ -185,7 +229,7 @@ async def relay_teacher_socket(websocket: WebSocket, teacher_id: int) -> None:
         await websocket.close(code=1011, reason="Live monitor relay unavailable")
         return
 
-    url = service_ws_url(teacher_id, token)
+    url = service_ws_url(teacher_id, user=user)
     try:
         upstream = await websockets.connect(url, open_timeout=5)
     except Exception as exc:
