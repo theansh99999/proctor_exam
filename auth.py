@@ -44,7 +44,11 @@ if not SECRET_KEY:
 if len(SECRET_KEY) < 32:
     raise Exception("ERROR: SECRET_KEY must be at least 32 characters long for security!")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "120"))
+# Short access tokens + a rotating refresh token: a stolen access token is
+# useless in half an hour, and the refresh token is single-use and bound to the
+# user's revocation version.
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
+REFRESH_TOKEN_TTL_DAYS = int(os.getenv("REFRESH_TOKEN_TTL_DAYS", "14"))
 
 def verify_password(plain_password, hashed_password):
     return pwd_context.verify(plain_password, hashed_password)
@@ -69,6 +73,26 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
     to_encode.update({"exp": expire, "iat": now, "jti": uuid.uuid4().hex})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
+
+def create_refresh_token(user) -> str:
+    """Mint a single-use refresh token for this user.
+
+    It carries the same `ver` as an access token, so raising token_version ends
+    the refresh chain too, and a `purpose` claim so it can never be used as an
+    access token (or vice versa).
+    """
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": user.email,
+        "role": getattr(user, "role", None),
+        "ver": getattr(user, "token_version", 0) or 0,
+        "purpose": "refresh",
+        "jti": uuid.uuid4().hex,
+        "iat": now,
+        "exp": now + timedelta(days=REFRESH_TOKEN_TTL_DAYS),
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
 
 def decode_token_claims(token: str) -> dict | None:
     """Decode a token without raising: logout needs its jti and exp."""

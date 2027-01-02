@@ -23,6 +23,7 @@ import threading
 import core.cache as cache
 
 _PREFIX = "revoked_jti:"
+_REFRESH_USED_PREFIX = "used_refresh:"
 
 # Fallback store: jti -> expiry epoch. Bounded by the token lifetime, and
 # pruned on write so it cannot grow without limit.
@@ -93,6 +94,45 @@ def bump_token_version(db, user) -> int:
     db.add(user)
     db.commit()
     return user.token_version
+
+
+def mark_refresh_used(jti: str, expires_at: float) -> bool:
+    """Record a refresh token as spent, so replaying it is detectable."""
+    if not jti:
+        return False
+    ttl = max(1, int(expires_at - time.time()))
+    client = _redis()
+    if client is not None:
+        try:
+            client.setex(f"{_REFRESH_USED_PREFIX}{jti}", ttl, "1")
+            return True
+        except Exception:
+            pass
+    with _local_lock:
+        now = time.time()
+        _prune_local(now)
+        _local_denylist[f"{_REFRESH_USED_PREFIX}{jti}"] = expires_at
+    return True
+
+
+def refresh_was_used(jti: str) -> bool:
+    """True when this refresh token has already been exchanged."""
+    if not jti:
+        return False
+    client = _redis()
+    if client is not None:
+        try:
+            return bool(client.exists(f"{_REFRESH_USED_PREFIX}{jti}"))
+        except Exception:
+            pass
+    with _local_lock:
+        exp = _local_denylist.get(f"{_REFRESH_USED_PREFIX}{jti}")
+        if exp is None:
+            return False
+        if exp <= time.time():
+            _local_denylist.pop(f"{_REFRESH_USED_PREFIX}{jti}", None)
+            return False
+        return True
 
 
 def store_name() -> str:

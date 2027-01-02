@@ -72,11 +72,21 @@ def _get_session_id(request: Request) -> str:
 
     """
 
-    Derive a stable per-session identifier from the JWT cookie so that
+    Derive a stable per-session identifier for the token.
 
-    tokens are bound to the authenticated session. For unauthenticated
+    Authenticated requests: the JWT cookie, so the token dies with the session.
 
-    sessions (e.g. login/register), derive from client IP and User-Agent.
+    Unauthenticated forms (login, register): a random per-visitor seed kept in
+
+    the `csrf_seed` cookie (set by core.csrf_middleware). The old fallback was
+
+    `client_ip:user_agent`, which is identical for every user behind one proxy -
+
+    a token minted by an attacker validated for the victim, which is exactly the
+
+    login-CSRF hole. The seed is unguessable and only the victim's browser holds
+
+    it, so an attacker's token cannot match.
 
     """
 
@@ -88,15 +98,27 @@ def _get_session_id(request: Request) -> str:
 
 
 
-    # Fallback for unauthenticated forms (login/register)
+    seed = getattr(request.state, "csrf_seed", None) or request.cookies.get("csrf_seed")
 
-    client_ip = request.client.host if request.client else "unknown"
+    if not seed:
 
-    user_agent = request.headers.get("user-agent", "unknown")
+        # No seed yet (a POST straight to a form without ever loading it):
 
-    raw = f"{client_ip}:{user_agent}"
+        # a fresh one is generated, so the token cannot validate.
 
-    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+        import secrets
+
+        seed = secrets.token_hex(16)
+
+        try:
+
+            request.state.csrf_seed = seed
+
+        except Exception:
+
+            pass
+
+    return hashlib.sha256(seed.encode()).hexdigest()[:16]
 
 
 

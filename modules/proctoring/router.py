@@ -9,6 +9,7 @@ FastAPI endpoints for:
 """
 import json
 from typing import List
+from limiter import limiter, user_key
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
@@ -86,6 +87,7 @@ def update_assessment_proctoring_policy(
 
 # ── 2. Event Ingestion ─────────────────────────────────────────────────────────
 @router.post("/api/v1/proctoring/events")
+@limiter.limit("2/second", key_func=user_key)
 async def ingest_proctoring_event(
     event_in: ProctoringEventIngest,
     request: Request,

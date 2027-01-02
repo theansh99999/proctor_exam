@@ -33,7 +33,20 @@
                         options.headers = headers;
                     }
                 }
-                return originalFetch(input, options);
+                return originalFetch(input, options).then(function (response) {
+                    // A 30-minute access token will expire mid-session. Exchange
+                    // the single-use refresh token once and replay the request,
+                    // rather than bouncing the user to the login page.
+                    if (response.status !== 401) return response;
+                    const url = typeof input === 'string' ? input : (input && input.url) || '';
+                    if (url.indexOf('/auth/refresh') !== -1 || url.indexOf('/login') !== -1) return response;
+                    return originalFetch('/auth/refresh', { method: 'POST', credentials: 'same-origin' })
+                        .then(function (refresh) {
+                            if (!refresh.ok) return response;
+                            return originalFetch(input, init);
+                        })
+                        .catch(function () { return response; });
+                });
             };
         })();
     </script>

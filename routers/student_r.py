@@ -3,6 +3,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.exc import IntegrityError
 from fastapi.concurrency import run_in_threadpool
+from limiter import limiter, user_key
 import models, database, auth
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any, Tuple
@@ -2201,11 +2202,15 @@ def get_exam_timer_state(
 
 @router.post("/api/exam/{exam_id}/save_question_answer")
 
+@limiter.limit("2/second", key_func=user_key)
+
 def save_question_answer(
 
     exam_id: int,
 
     req: QuestionAnswerRequest,
+
+    request: Request,
 
     db: Session = Depends(database.get_db),
 
@@ -2550,6 +2555,8 @@ class CheatFlagRequest(BaseModel):
 
 
 @router.post("/api/cheat_flag")
+
+@limiter.limit("1/second", key_func=user_key)
 
 async def log_cheat_flag(
     flag: CheatFlagRequest,

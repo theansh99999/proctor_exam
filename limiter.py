@@ -54,6 +54,26 @@ STORAGE_URI = (os.getenv("RATE_LIMIT_STORAGE_URI")
                or (os.getenv("REDIS_URL") if IS_PRODUCTION else "")
                or "").strip()
 
+def user_key(request) -> str:
+    """Identify the caller by user when there is one, else by client.
+
+    Exam writes are per candidate, not per address: a class behind one campus
+    NAT must not share a budget, and one script must not get 200/minute.
+    """
+    try:
+        token = request.cookies.get("access_token") or request.headers.get("authorization") or ""
+        if token.startswith("Bearer "):
+            token = token[7:]
+        if token:
+            from auth import decode_token_claims
+            claims = decode_token_claims(token)
+            if claims and claims.get("sub"):
+                return f"user:{claims['sub']}"
+    except Exception:
+        pass
+    return client_key(request)
+
+
 limiter = Limiter(
     key_func=client_key,
     default_limits=[DEFAULT_LIMIT],
