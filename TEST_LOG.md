@@ -3233,7 +3233,9 @@ the first five of them, in the order the user asked for.
 - **Schema drift check (test_phase82).** `scripts/check_schema_drift.py`
   compares the models with a database and fails on a missing table or column.
   Run against the migrated staging Postgres it reports "Schema matches the
-  models"; CI now applies the migrations and runs it.
+  models". Wiring it into `.github/workflows/ci-cd.yml` (after
+  `python -m migrations.run_migrations`) still needs a GitHub token with the
+  `workflow` scope, so that step is not in this push.
 - **Auth except visibility (test_phase83).** The 10 swallowing broad excepts in
   `routers/auth_r.py` log at debug level; the one that re-raises was left alone.
 

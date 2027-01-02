@@ -327,8 +327,10 @@ already used revokes the whole session.
 
 **Schema drift fails the build, not the first request.** `scripts/check_schema_drift.py`
 compares the ORM models with the migrated database and exits non-zero on a
-missing table or column. CI applies the migrations to a fresh Postgres and then
-runs it.
+missing table or column. It is meant to run in CI right after
+`python -m migrations.run_migrations`; that workflow step is not in the repo yet
+because the token used for this pass has no `workflow` scope (see Known open
+items).
 
 ---
 
@@ -428,7 +430,12 @@ These are real and known, not fixed in this pass:
 5. **Uploads are in-memory.** CSV/question imports read the file into memory and
    nothing is written to disk, so there is no storage backend to swap for S3
    yet. Adding one is a new feature, not a switch.
-6. **`proctoring_events` and `proctoring_sessions` are not in the ORM models**
+6. **The drift check is not wired into CI yet.** The two steps belong in
+   `.github/workflows/ci-cd.yml` after the test job's database is up
+   (`python -m migrations.run_migrations`, then
+   `python scripts/check_schema_drift.py`); the push needs a GitHub token with
+   the `workflow` scope.
+7. **`proctoring_events` and `proctoring_sessions` are not in the ORM models**
    (they belong to the proctoring service's own metadata), so the drift check
    reports them as notes rather than failures.
 

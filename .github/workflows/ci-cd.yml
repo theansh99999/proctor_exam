@@ -128,16 +128,6 @@ jobs:
         run: |
           python -m unittest discover -s testing -p "test_*.py" -v
 
-      # The tests build their schema from the models, so they cannot notice a
-      # model that gained a column with no migration to match. These two steps
-      # build the schema the way a deploy does and then compare it with the
-      # models: drift fails the build instead of the first request in production.
-      - name: Apply migrations to the CI database
-        run: python -m migrations.run_migrations
-
-      - name: Schema drift check (models vs migrated database)
-        run: python scripts/check_schema_drift.py
-
   # ── 3a. Lint Gate ───────────────────────────────────────────────────────────
   lint-gate:
     name: Lint Gate (syntax and undefined names)
