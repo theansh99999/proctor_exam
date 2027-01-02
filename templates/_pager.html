@@ -1,21 +1,21 @@
-{% macro pager(window, total_pages, page, page_size) %}
+{% macro pager(window, total_pages, page, page_size, param='page', page_size_param='page_size') %}
 {% if total_pages > 1 %}
 <div class="d-flex justify-content-center mt-3">
     <ul class="pagination pagination-sm m-0 border-secondary border-opacity-25 shadow-sm">
         <li class="page-item {% if page <= 1 %}disabled{% endif %}">
-            <a class="page-link shadow-none" href="?page={{ page - 1 }}&page_size={{ page_size }}">Prev</a>
+            <a class="page-link shadow-none" href="{{ page_url(page - 1, param, page_size, page_size_param) }}">Prev</a>
         </li>
         {% for p in window %}
             {% if p is none %}
             <li class="page-item disabled"><span class="page-link">…</span></li>
             {% else %}
             <li class="page-item {% if p == page %}active{% endif %}">
-                <a class="page-link shadow-none" href="?page={{ p }}&page_size={{ page_size }}">{{ p }}</a>
+                <a class="page-link shadow-none" href="{{ page_url(p, param, page_size, page_size_param) }}">{{ p }}</a>
             </li>
             {% endif %}
         {% endfor %}
         <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
-            <a class="page-link shadow-none" href="?page={{ page + 1 }}&page_size={{ page_size }}">Next</a>
+            <a class="page-link shadow-none" href="{{ page_url(page + 1, param, page_size, page_size_param) }}">Next</a>
         </li>
     </ul>
 </div>

@@ -75,7 +75,7 @@
                 <span class="fs-5 fw-bold text-body-emphasis">Total Possible Marks: <span class="text-primary fs-4 ms-2"
                         id="total_marks_display">0.0</span></span>
             </div>
-            <button type="button" class="btn btn-primary-custom" onclick="submitExam()">Create Exam</button>
+            <button type="button" id="create_exam_button" class="btn btn-primary-custom" onclick="submitExam()">Create Exam</button>
         </div>
     </div>
 </div>
@@ -271,15 +271,38 @@
             }))
         };
 
-        const res = await fetch('/teacher/api/create_exam', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
+        // A double click used to create the exam twice: two identical
+        // assessments in the group, both assigned to the same candidates. The
+        // button is disabled while the request is in flight, and a second
+        // submit while one is pending returns immediately.
+        if (window.__creatingExam) return;
+        window.__creatingExam = true;
+        const button = document.getElementById('create_exam_button');
+        const label = button ? button.innerHTML : '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = 'Creating…';
+        }
+
+        let res;
+        try {
+            res = await fetch('/teacher/api/create_exam', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+        } catch (error) {
+            window.__creatingExam = false;
+            if (button) { button.disabled = false; button.innerHTML = label; }
+            alert('Could not reach the server. Your exam was not created.');
+            return;
+        }
 
         if (res.ok) {
             window.location.href = '/teacher/dashboard';
         } else {
+            window.__creatingExam = false;
+            if (button) { button.disabled = false; button.innerHTML = label; }
             alert('Error creating exam. Check inputs.');
         }
     }

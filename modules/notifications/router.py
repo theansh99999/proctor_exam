@@ -213,7 +213,16 @@ def get_delivery_logs(
         query = query.filter_by(status=status_filter)
 
     total = query.count()
-    items = query.order_by(models.NotificationDeliveryLog.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
+    # created_at alone is not a stable order: a bulk send writes rows in the
+    # same microsecond, and a tie lets the database return them in a different
+    # order per page, so a row can appear twice or never while paging. The id
+    # is the tiebreaker.
+    items = (
+        query.order_by(models.NotificationDeliveryLog.created_at.desc(), models.NotificationDeliveryLog.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
 
     return DeliveryLogListResponse(
         total=total,

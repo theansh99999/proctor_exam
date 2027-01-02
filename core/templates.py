@@ -55,6 +55,36 @@ templates.env.globals["get_role_display_name"] = get_role_display_name
 templates.env.globals["to_utc"] = to_utc
 templates.env.globals["csrf_token_for_request"] = csrf_token_for_request
 
+from jinja2 import pass_context
+
+
+@pass_context
+def page_url(context, page, param="page", page_size=None, page_size_param="page_size") -> str:
+    """A pager link that keeps the rest of the query string.
+
+    The pagers used to emit "?page=N&page_size=M" and nothing else, so paging a
+    filtered list threw the filter away: a teacher who searched a cohort, then
+    clicked page 2, was looking at the whole cohort again. Every other query
+    parameter the page was opened with is carried through here, and only the
+    page (and optionally the page size) is replaced.
+    """
+    request = context.get("request")
+    params = []
+    if request is not None:
+        for key, value in request.query_params.multi_items():
+            if key in (param, page_size_param):
+                continue
+            params.append((key, value))
+    params.append((param, str(page)))
+    if page_size is not None:
+        params.append((page_size_param, str(page_size)))
+    from urllib.parse import urlencode
+    query = urlencode(params)
+    path = request.url.path if request is not None else ""
+    return f"{path}?{query}" if query else path
+
+templates.env.globals["page_url"] = page_url
+
 # CSP nonce: every inline <script> carries it, so the policy can drop
 # 'unsafe-inline' for script elements.
 from core.csp import csp_nonce

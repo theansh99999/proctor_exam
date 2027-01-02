@@ -58,6 +58,39 @@
         })();
     </script>
 
+    <!-- Double submit: a second click on a form's submit button while the
+         first POST is in flight used to create the record twice. The button is
+         disabled once the form is submitted, and re-enabled if the page comes
+         back from the browser's back/forward cache. -->
+    <script nonce="{{ csp_nonce() }}">
+        (function () {
+            document.addEventListener('submit', function (event) {
+                const form = event.target;
+                if (!form || form.tagName !== 'FORM') return;
+                if (event.defaultPrevented) return;          // the page's own validation said no
+                if (form.dataset.submitted === '1') {        // already sending
+                    event.preventDefault();
+                    return;
+                }
+                form.dataset.submitted = '1';
+                const buttons = form.querySelectorAll('button[type="submit"], input[type="submit"]');
+                window.setTimeout(function () {
+                    buttons.forEach(function (b) { b.disabled = true; b.dataset.wasDisabled = '1'; });
+                }, 0);
+            }, false);
+
+            window.addEventListener('pageshow', function () {
+                document.querySelectorAll('form[data-submitted="1"]').forEach(function (form) {
+                    delete form.dataset.submitted;
+                    form.querySelectorAll('[data-was-disabled="1"]').forEach(function (b) {
+                        b.disabled = false;
+                        delete b.dataset.wasDisabled;
+                    });
+                });
+            });
+        })();
+    </script>
+
     <!-- Theme Switch Script -->
     <script nonce="{{ csp_nonce() }}">
         const storedTheme = localStorage.getItem('theme');
