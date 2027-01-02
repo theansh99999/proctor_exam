@@ -81,7 +81,7 @@ def main():
     # 1. Resolve and validate email
     email = args.email
     if not email:
-        if args.non-interactive:
+        if args.non_interactive:
             logger.error("Email is required in non-interactive mode. Pass --email or set SUPER_ADMIN_EMAIL.")
             sys.exit(1)
         email = input("Enter Super Admin email: ").strip()
@@ -96,7 +96,7 @@ def main():
     # 2. Resolve and validate password
     password = args.password
     if not password:
-        if args.non-interactive:
+        if args.non_interactive:
             logger.error("Password is required in non-interactive mode. Pass --password or set SUPER_ADMIN_PASSWORD.")
             sys.exit(1)
 

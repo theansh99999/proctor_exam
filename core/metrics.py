@@ -44,7 +44,6 @@ def _route_label(request) -> str:
 
 
 def observe_request(method: str, route: str, status_code: int, duration_seconds: float) -> None:
-    global _in_flight
     with _lock:
         _requests[(method, route, f"{status_code // 100}xx")] += 1
         buckets = _duration_buckets[route]
