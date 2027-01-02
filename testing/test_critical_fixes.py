@@ -839,7 +839,9 @@ class TestCriticalFixes(unittest.TestCase):
 
         )
 
-        self.assertEqual(res.status_code, 200)
+        # 201 since the API contract cleanup: a create answers 201 with Location.
+
+        self.assertEqual(res.status_code, 201)
 
         self.assertEqual(res.json()["status"], "success")
 

@@ -180,6 +180,16 @@ def get_current_user_cookie(request: Request, db: Session = Depends(database.get
 def require_auth(request: Request, db: Session = Depends(database.get_db)):
     user = get_current_user_cookie(request, db)
     if not user:
+        # A page gets the 303 to /login it has always got. A JSON caller gets a
+        # 401 with a body it can read: a redirect is not an error, and a client
+        # that followed it landed on an HTML page it could not parse.
+        from core.api_contract import is_api_request
+        if is_api_request(request):
+            raise HTTPException(
+                status_code=401,
+                detail="Not authenticated",
+                headers={"WWW-Authenticate": "Cookie"},
+            )
         raise HTTPException(status_code=303, headers={"Location": "/login"})
     return user
 

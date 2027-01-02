@@ -112,7 +112,7 @@ class TestTeacherTenantIsolation(unittest.TestCase):
     def test_teacher_can_create_an_exam_in_their_own_group(self):
         response = self.client.post("/teacher/api/create_exam", json=_exam_payload(self.alpha["group"]),
                                     headers=self._headers(self.alpha))
-        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.status_code, 201, response.text)
         created = self.db.query(models.Exam).filter_by(group_id=self.alpha["group"]).first()
         self.assertIsNotNone(created)
         self.assertEqual(created.organization_id, self.alpha["org"])

@@ -42,8 +42,15 @@
                     if (url.indexOf('/auth/refresh') !== -1 || url.indexOf('/login') !== -1) return response;
                     return originalFetch('/auth/refresh', { method: 'POST', credentials: 'same-origin' })
                         .then(function (refresh) {
-                            if (!refresh.ok) return response;
-                            return originalFetch(input, init);
+                            if (refresh.ok) return originalFetch(input, init);
+                            // The session itself is gone, not just the access
+                            // token: the API now answers 401 instead of a 303,
+                            // so send the browser to sign in rather than leaving
+                            // the page with a silent failure.
+                            if (response.status === 401) {
+                                window.location.href = '/login';
+                            }
+                            return response;
                         })
                         .catch(function () { return response; });
                 });

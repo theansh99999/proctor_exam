@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Request, Depends, Form, File, UploadFile, BackgroundTasks, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi import APIRouter, Request, Depends, Form, File, UploadFile, BackgroundTasks, HTTPException, Query
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse, JSONResponse
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, joinedload
 from typing import Optional
@@ -282,7 +282,7 @@ def calculate_exam_max_marks(questions: list, default_marks: float) -> float:
 
 @router.get("/dashboard", response_class=HTMLResponse)
 
-def dashboard(request: Request, students_page: int = 1, students_page_size: int = 5, students_q: str = "", exams_page: int = 1, exams_page_size: int = 9, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def dashboard(request: Request, students_page: int = 1, students_page_size: int = Query(5, ge=1, le=200), students_q: str = "", exams_page: int = 1, exams_page_size: int = Query(9, ge=1, le=200), db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     groups = _my_groups(db, current_user)
 
@@ -945,7 +945,7 @@ def create_group(name: str = Form(...), db: Session = Depends(database.get_db), 
 
 @router.get("/notifications", response_class=HTMLResponse)
 
-def view_notifications(request: Request, page: int = 1, page_size: int = 25, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def view_notifications(request: Request, page: int = 1, page_size: int = Query(25, ge=1, le=200), db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     now = utc_now()
 
@@ -1330,7 +1330,7 @@ def view_student_profile(
 
     page: int = 1,
 
-    page_size: int = 15,
+    page_size: int = Query(15, ge=1, le=200),
 
     db: Session = Depends(database.get_db),
 
@@ -1579,7 +1579,7 @@ def view_student_profile(
 
 @router.get("/group/{group_id}", response_class=HTMLResponse)
 
-def view_group(group_id: int, request: Request, page: int = 1, page_size: int = 25, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def view_group(group_id: int, request: Request, page: int = 1, page_size: int = Query(25, ge=1, le=200), db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     group = _owned_group(db, group_id, current_user)
 
@@ -1766,12 +1766,19 @@ async def bulk_import_students(
         db.refresh(job)
         _audit(db, current_user, "teacher.group.bulk_import.queued", "group", group_id,
                metadata={"job_id": job.id, "rows": len(rows)})
-        return {
-            "status": "queued",
-            "job_id": job.id,
-            "total_rows": len(rows),
-            "poll_url": f"/teacher/api/group/{group_id}/bulk_import/{job.id}",
-        }
+        # 202: the work is accepted and running in the worker, not done. The
+        # Location header is the poll URL the page already uses.
+        poll_url = f"/teacher/api/group/{group_id}/bulk_import/{job.id}"
+        return JSONResponse(
+            status_code=202,
+            content={
+                "status": "queued",
+                "job_id": job.id,
+                "total_rows": len(rows),
+                "poll_url": poll_url,
+            },
+            headers={"Location": poll_url},
+        )
 
     outcome = import_rows(db, group, current_user, rows)
 
@@ -2258,8 +2265,14 @@ def api_create_exam(exam_data: ExamCreateAPI, background_tasks: BackgroundTasks,
 
 
 
-    return {"status": "success"}
-
+    # 201 with a Location header: the caller learns the URL of the thing it
+    # just created instead of guessing it, and the exam id is in the body for a
+    # client that does not follow redirects.
+    return JSONResponse(
+        status_code=201,
+        content={"status": "success", "exam_id": new_exam.id},
+        headers={"Location": f"/teacher/exam/{new_exam.id}/submissions"},
+    )
 
 
 import json
@@ -2268,7 +2281,7 @@ import json
 
 @router.get("/exam/{exam_id}/submissions", response_class=HTMLResponse)
 
-def view_submissions(exam_id: int, request: Request, page: int = 1, page_size: int = 10, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def view_submissions(exam_id: int, request: Request, page: int = 1, page_size: int = Query(10, ge=1, le=200), db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     exam = _owned_exam(db, exam_id, current_user)
 
@@ -2628,7 +2641,7 @@ def view_student_report(exam_id: int, student_id: int, request: Request, db: Ses
 
 @router.get("/exam/{exam_id}/student/{student_id}/flags", response_class=HTMLResponse)
 
-def view_student_flags(exam_id: int, student_id: int, request: Request, page: int = 1, page_size: int = 50, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def view_student_flags(exam_id: int, student_id: int, request: Request, page: int = 1, page_size: int = Query(50, ge=1, le=200), db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     exam = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
 
@@ -3428,7 +3441,7 @@ def end_attempt(
 
 @router.get("/exam/{exam_id}/monitor", response_class=HTMLResponse)
 
-def monitor_exam_live(exam_id: int, request: Request, page: int = 1, page_size: int = 10, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
+def monitor_exam_live(exam_id: int, request: Request, page: int = 1, page_size: int = Query(10, ge=1, le=200), db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_teacher)):
 
     exam = _require_owned_exam(db, exam_id, current_user, status_code=403, detail="Not authorized or Exam not found")
 
@@ -3683,7 +3696,7 @@ def view_announcements_page(
 
     page: int = 1,
 
-    page_size: int = 25,
+    page_size: int = Query(25, ge=1, le=200),
 
     db: Session = Depends(database.get_db),
 

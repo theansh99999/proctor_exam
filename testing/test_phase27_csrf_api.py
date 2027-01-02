@@ -74,13 +74,14 @@ class TestCSRFOnAPIRoutes(unittest.TestCase):
         self.assertIsNotNone(match, "the page must carry a csrf meta tag")
         response = self.client.post("/teacher/api/create_exam", json=_exam_payload(self.group.id),
                                     headers={"X-CSRF-Token": match.group(1)})
-        self.assertEqual(response.status_code, 200, response.text)
+        # 201 since the API contract cleanup: a create answers 201 with Location.
+        self.assertEqual(response.status_code, 201, response.text)
 
     def test_bearer_clients_are_unaffected(self):
         self.client.cookies.clear()
         response = self.client.post("/teacher/api/create_exam", json=_exam_payload(self.group.id, "Bearer Exam"),
                                     headers=self.bearer)
-        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.status_code, 201, response.text)
 
     def test_reads_are_unaffected(self):
         response = self.client.get("/teacher/dashboard")

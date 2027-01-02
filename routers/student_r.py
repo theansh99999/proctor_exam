@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Request, Depends, HTTPException
+from fastapi import APIRouter, Request, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.exc import IntegrityError
@@ -167,7 +167,7 @@ def get_student_notifications(db: Session = Depends(database.get_db), current_us
 
 @router.get("/dashboard", response_class=HTMLResponse)
 
-def dashboard(request: Request, page: int = 1, page_size: int = 12, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
+def dashboard(request: Request, page: int = 1, page_size: int = Query(12, ge=1, le=200), db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
 
     now = utc_now()
 
@@ -2681,7 +2681,7 @@ def _page_of(items, page, page_size):
 
 @router.get("/practice_list", response_class=HTMLResponse)
 
-def practice_list(request: Request, page: int = 1, page_size: int = 25, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
+def practice_list(request: Request, page: int = 1, page_size: int = Query(25, ge=1, le=200), db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
 
     group_memberships = db.query(models.GroupMember).filter(
 
@@ -2728,7 +2728,7 @@ def practice_list(request: Request, page: int = 1, page_size: int = 25, db: Sess
 
 @router.get("/performance", response_class=HTMLResponse)
 
-def student_performance(request: Request, page: int = 1, page_size: int = 25, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
+def student_performance(request: Request, page: int = 1, page_size: int = Query(25, ge=1, le=200), db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.require_student)):
 
     # Find all groups the student belongs to
 

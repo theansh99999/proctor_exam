@@ -186,6 +186,11 @@ app.add_middleware(MaintenanceMiddleware)
 from core.csrf_middleware import CSRFMiddleware
 app.add_middleware(CSRFMiddleware)
 
+# 7. Deprecation headers on the unversioned /api/... handlers, pointing at
+#    /api/v1. Header-only: the old paths keep their bodies and status codes.
+from core.api_contract import LegacyAPIDeprecationMiddleware
+app.add_middleware(LegacyAPIDeprecationMiddleware)
+
 # ── Health & Observability Router ─────────────────────────────────────────────
 app.include_router(health_router)
 
@@ -222,6 +227,28 @@ app.include_router(proctoring_router)
 app.include_router(evaluation_router)
 app.include_router(analytics_router, prefix="/api/v1/analytics")
 app.include_router(admin_router, prefix="/api/v1/admin")
+
+
+# ── One published contract ────────────────────────────────────────────────────
+# The schema used to list three parallel surfaces at once: versioned JSON, the
+# unversioned /api/... handlers inside the page routers, and every HTML route.
+# A client reading it could not tell which one to build against. The published
+# schema is now /api/v1 only; the legacy paths keep serving and answer with
+# Deprecation + Link headers instead of appearing in the contract.
+_original_openapi = app.openapi
+
+
+def _versioned_openapi():
+    if app.openapi_schema:
+        return app.openapi_schema
+    schema = _original_openapi()
+    paths = schema.get("paths") or {}
+    schema["paths"] = {p: v for p, v in paths.items() if p.startswith("/api/v1/")}
+    app.openapi_schema = schema
+    return schema
+
+
+app.openapi = _versioned_openapi
 
 
 # ── Proctoring Service ────────────────────────────────────────────────────────

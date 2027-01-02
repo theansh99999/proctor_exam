@@ -204,7 +204,7 @@ def admin_results(
     request: Request,
     teacher_id: Optional[int] = Query(None),
     page: int = 1,
-    page_size: int = 25,
+    page_size: int = Query(25, ge=1, le=200),
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(require_admin_ui)
 ):
