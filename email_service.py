@@ -16,53 +16,110 @@ from email.mime.text import MIMEText
 from datetime import datetime
 
 # ── Config ─────────────────────────────────────────────────────────────────────
-SMTP_HOST = "smtp.gmail.com"
-SMTP_PORT = 587  # TLS port
+#
+# This module used to hardcode smtp.gmail.com:587, ignore MAIL_SERVER/MAIL_PORT,
+# open a socket with no timeout, and ignore MOCK_EMAIL entirely - so a "mock
+# email" test that created an exam sent real mail. It also opened one SMTP
+# connection per recipient, which for a 100-student cohort meant 100 sequential
+# connections on a request thread.
+from core.config import (  # noqa: E402
+    MAIL_SERVER,
+    MAIL_PORT,
+    MAIL_FROM as CONFIG_MAIL_FROM,
+    MAIL_USERNAME as CONFIG_MAIL_USERNAME,
+    MAIL_PASSWORD as CONFIG_MAIL_PASSWORD,
+    MAIL_TLS,
+    MAIL_SSL,
+    MOCK_EMAIL,
+)
 
-MAIL_USERNAME = os.getenv("MAIL_USERNAME", "")
-MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "")
-MAIL_FROM     = os.getenv("MAIL_FROM", MAIL_USERNAME)
+import logging
+
+logger = logging.getLogger("examproctor.email")
+
+SMTP_HOST = MAIL_SERVER
+SMTP_PORT = MAIL_PORT
+SMTP_TIMEOUT_SECONDS = int(os.getenv("SMTP_TIMEOUT_SECONDS", "10") or 10)
+
+MAIL_USERNAME = CONFIG_MAIL_USERNAME or os.getenv("MAIL_USERNAME", "")
+MAIL_PASSWORD = CONFIG_MAIL_PASSWORD or os.getenv("MAIL_PASSWORD", "")
+MAIL_FROM = CONFIG_MAIL_FROM or os.getenv("MAIL_FROM", MAIL_USERNAME)
 
 _EMAIL_ENABLED = bool(MAIL_USERNAME and MAIL_PASSWORD and
                       not MAIL_USERNAME.startswith("your_"))
 
 
-# ── Core send function ─────────────────────────────────────────────────────────
-def send_email(to_address: str, subject: str, html_body: str) -> bool:
-    """
-    Send a single HTML email via Gmail SMTP.
-    Returns True on success, False on failure (never raises).
-    """
-    if not _EMAIL_ENABLED:
-        print(f"[EMAIL] ⚠️  MAIL_USERNAME/PASSWORD not configured. Skipping email to {to_address}")
-        return False
-
-    try:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = subject
-        msg["From"]    = MAIL_FROM
-        msg["To"]      = to_address
-
-        msg.attach(MIMEText(html_body, "html", "utf-8"))
-
-        with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as server:
-            server.ehlo()
+def _open_connection():
+    """One SMTP connection with a real timeout, TLS/SSL from configuration."""
+    if MAIL_SSL:
+        server = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT_SECONDS)
+    else:
+        server = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT_SECONDS)
+        server.ehlo()
+        if MAIL_TLS:
             server.starttls()
-            server.login(MAIL_USERNAME, MAIL_PASSWORD)
-            server.sendmail(MAIL_USERNAME, to_address, msg.as_string())
+            server.ehlo()
+    if _EMAIL_ENABLED:
+        server.login(MAIL_USERNAME, MAIL_PASSWORD)
+    return server
 
-        print(f"[EMAIL] ✅ Sent to {to_address} — {subject}")
-        return True
 
+def _build_message(to_address: str, subject: str, html_body: str):
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = MAIL_FROM
+    msg["To"] = to_address
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
+    return msg
+
+
+def send_emails(messages) -> int:
+    """Send several (to, subject, html) messages over ONE connection.
+
+    Returns how many were accepted. Never raises: a mail problem must not fail
+    the request that queued it.
+    """
+    messages = [m for m in messages if m and m[0]]
+    if not messages:
+        return 0
+
+    if MOCK_EMAIL:
+        for to_address, subject, _html in messages:
+            logger.info("[EMAIL] MOCK_EMAIL on - not sending to %s (%s)", to_address, subject)
+        return len(messages)
+
+    if not _EMAIL_ENABLED:
+        logger.warning("[EMAIL] MAIL_USERNAME/MAIL_PASSWORD not configured - %s message(s) skipped.",
+                       len(messages))
+        return 0
+
+    sent = 0
+    server = None
+    try:
+        server = _open_connection()
+        for to_address, subject, html_body in messages:
+            try:
+                server.sendmail(MAIL_USERNAME, to_address, _build_message(to_address, subject, html_body).as_string())
+                sent += 1
+            except smtplib.SMTPException as exc:
+                logger.warning("[EMAIL] SMTP error sending to %s: %s", to_address, exc)
     except smtplib.SMTPAuthenticationError:
-        print("[EMAIL] ❌ Authentication failed. Check MAIL_USERNAME and MAIL_PASSWORD in .env")
-    except smtplib.SMTPException as e:
-        print(f"[EMAIL] ❌ SMTP error sending to {to_address}: {e}")
-    except Exception:
-        print(f"[EMAIL] ❌ Unexpected error sending to {to_address}:")
-        traceback.print_exc()
+        logger.error("[EMAIL] Authentication failed. Check MAIL_USERNAME and MAIL_PASSWORD.")
+    except (smtplib.SMTPException, OSError) as exc:
+        logger.error("[EMAIL] Could not reach %s:%s within %ss: %s",
+                     SMTP_HOST, SMTP_PORT, SMTP_TIMEOUT_SECONDS, exc)
+    finally:
+        if server is not None:
+            try:
+                server.quit()
+            except Exception:
+                pass
+    return sent
 
-    return False
+
+def send_email(to_address: str, subject: str, html_body: str) -> bool:
+    """Send a single HTML email. Returns True when it was accepted."""
+    return send_emails([(to_address, subject, html_body)]) > 0
 
 
 # ── Email Templates ────────────────────────────────────────────────────────────
@@ -186,24 +243,25 @@ def notify_students_exam_assigned(
     Sends exam-assignment emails to all group members.
     Designed to run in a FastAPI BackgroundTask — failures are logged, not raised.
     """
-    success_count = 0
+    messages = []
     for member in group_members:
-        html = build_exam_assigned_html(
-            student_email=member.student_email,
-            exam_title=exam_title,
-            group_name=group_name,
-            teacher_name=teacher_name,
-            start_time=start_time,
-            end_time=end_time,
-            duration_minutes=duration_minutes,
-            dashboard_url=dashboard_url,
-        )
-        if send_email(
-            to_address=member.student_email,
-            subject=f"📋 New Exam Assigned: {exam_title}",
-            html_body=html,
-        ):
-            success_count += 1
+        if not getattr(member, "student_email", None):
+            continue
+        messages.append((
+            member.student_email,
+            f"📋 New Exam Assigned: {exam_title}",
+            build_exam_assigned_html(
+                student_email=member.student_email,
+                exam_title=exam_title,
+                group_name=group_name,
+                teacher_name=teacher_name,
+                start_time=start_time,
+                end_time=end_time,
+                duration_minutes=duration_minutes,
+                dashboard_url=dashboard_url,
+            ),
+        ))
 
-    total = len(group_members)
-    print(f"[EMAIL] 📊 Exam notification: {success_count}/{total} emails sent for '{exam_title}'")
+    success_count = send_emails(messages)
+    logger.info("[EMAIL] Exam notification: %s/%s emails sent for '%s'",
+                success_count, len(messages), exam_title)
