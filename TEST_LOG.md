@@ -3179,3 +3179,24 @@ Notes:
 - `cheat_flags` moves from a `student_id`-only bitmap scan (10 rows read for one
   candidate across every exam) to an index scan that reads exactly the candidate's
   rows in that exam, already ordered by `timestamp`.
+
+### audit_logs: why the planner keeps the single-column index
+
+`ix_audit_org_created (organization_id, created_at)` exists (migration
+`phase_20_hot_path_indexes`) but on the seeded dataset the planner still walks
+`ix_audit_logs_created_at` for `WHERE organization_id = ? ORDER BY created_at
+DESC LIMIT 50`. That is correct behaviour, not a missing index: the seed has one
+organization, so `organization_id` filters nothing and the smaller index that
+already provides the ordering wins.
+
+The composite pays off as soon as a second tenant has audit rows, because then
+the filter is selective and the index supplies both the predicate and the order.
+Keep it. To confirm on real data:
+
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id FROM audit_logs WHERE organization_id = <id> ORDER BY created_at DESC LIMIT 50;
+```
+
+If the plan still shows the single-column index with several organizations
+present, the statistics are stale: `ANALYZE audit_logs;` and re-check.

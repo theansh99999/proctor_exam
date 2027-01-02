@@ -11,6 +11,7 @@ from modules.assessments.service import AssessmentService
 from modules.assessments.schemas import AssessmentOut
 from modules.questions.service import QuestionBankService
 from core.submissions import latest_submission
+from core.config import APP_BASE_URL
 from core.rbac import normalize_role, PlatformRole, can_access_org
 
 router = APIRouter(prefix="/teacher", tags=["Teacher Dashboard"])
@@ -2204,23 +2205,33 @@ def api_create_exam(exam_data: ExamCreateAPI, background_tasks: BackgroundTasks,
 
 
 
-    background_tasks.add_task(
+    # Queued, not run on this request's threadpool: the worker sends the cohort
+    # in chunks and resumes from a cursor if it is interrupted.
+    from modules.notifications import fanout as _fanout
 
-        email_service.notify_students_exam_assigned,
+    _fanout.enqueue_assignment_email(
 
-        members,
+        db,
 
-        exam_data.title,
+        new_exam,
 
-        group_name,
+        current_user,
 
-        current_user.name,
+        emails=[m.student_email for m in members if getattr(m, "student_email", None)],
 
-        new_exam.start_time,
+        exam_title=new_exam.title,
 
-        new_exam.end_time,
+        group_name=group_name,
 
-        new_exam.duration_minutes,
+        teacher_name=current_user.name,
+
+        start_time=new_exam.start_time.isoformat() if new_exam.start_time else None,
+
+        end_time=new_exam.end_time.isoformat() if new_exam.end_time else None,
+
+        duration_minutes=new_exam.duration_minutes,
+
+        dashboard_url=(APP_BASE_URL or "") + "/student/dashboard",
 
     )
 
