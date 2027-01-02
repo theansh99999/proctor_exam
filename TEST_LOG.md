@@ -3080,3 +3080,102 @@ organization's teacher gets 403 with nothing sent.
 - **Candidate side:** after the attempt was ended the candidate's exam route no longer serves the exam; the dashboard says "Your score will appear once the examiner releases the results."
 - **Tables:** the pages above are the proof that phases 8-17 are present on the live database - integrations/sync records (export page and ServiceNow panel), proctoring sessions/events (monitor and violation feed), import jobs (question bank / bulk import page), evaluation (submissions and report), notifications/announcements (composer), and the fan-out job tables behind result release.
 - **Login notes:** the newly saved vault entry "ExamProctor (live)" password was rejected by the live app ("Invalid email or password."); the earlier vault entry for the same address, "ExamProctor Super Admin (work.anshkumarrai@gmail.com)", signs in. The platform super admin cannot open `/teacher/exam/{id}/export` ("You do not have access to this page") because that page is scoped to the exam's organization; the live teacher checks used the QA examiner account.
+
+---
+
+## 2027-01-02 - Composite indexes on the hot filters (audit finding 2.3)
+
+Measured on a local PostgreSQL 16 database seeded with 20,000 `cheat_flags`, 8,000
+`submissions`, 20,000 `notifications`, 20,000 `audit_logs`, 5,000 `exam_sessions`,
+2,000 users and 200 exams. `EXPLAIN (ANALYZE, BUFFERS)` before and after the
+indexes from migration `phase_20_hot_path_indexes`.
+
+> Caveat: this is synthetic data with a narrow spread of ids, so the absolute
+> times are small. What the plans show is the access path the planner chooses, which
+> is what changes with scale.
+
+**cheat_flags live monitor**
+
+```
+-- with the composite index
+   ->  Index Scan Backward using ix_cheat_flags_exam_student_ts on cheat_flags  (cost=0.29..8.31 rows=1 width=12) (actual time=0.015..0.015 rows=0 loops=1)
+   Planning:
+   Planning Time: 0.288 ms
+   Execution Time: 0.031 ms
+-- without it
+   ->  Bitmap Heap Scan on cheat_flags  (cost=9.65..13.67 rows=1 width=12) (actual time=0.046..0.047 rows=0 loops=1)
+   ->  Bitmap Index Scan on ix_cheat_flags_student_id  (cost=0.00..4.36 rows=10 width=0) (actual time=0.013..0.013 rows=10 loops=1)
+   ->  Bitmap Index Scan on ix_cheat_flags_exam_id  (cost=0.00..5.04 rows=100 width=0) (actual time=0.021..0.021 rows=100 loops=1)
+   Planning:
+```
+
+**exam_sessions worker scan**
+
+```
+-- with the composite index
+   ->  Index Scan using ix_exam_sessions_status_deadline on exam_sessions  (cost=0.29..6.05 rows=1 width=4) (actual time=0.006..0.006 rows=0 loops=1)
+   Planning:
+   Planning Time: 0.176 ms
+   Execution Time: 0.012 ms
+-- without it
+   ->  Seq Scan on exam_sessions  (cost=0.00..139.50 rows=1 width=4) (actual time=0.428..0.428 rows=0 loops=1)
+   Planning:
+   Planning Time: 0.075 ms
+   Execution Time: 0.433 ms
+```
+
+**submissions dashboard**
+
+```
+-- with the composite index
+   Bitmap Heap Scan on submissions  (cost=4.44..32.87 rows=20 width=12) (actual time=0.018..0.058 rows=20 loops=1)
+   ->  Bitmap Index Scan on ix_submissions_exam_student  (cost=0.00..4.43 rows=20 width=0) (actual time=0.013..0.013 rows=20 loops=1)
+   Planning:
+   Planning Time: 0.123 ms
+-- without it
+   Bitmap Heap Scan on submissions  (cost=4.44..32.87 rows=20 width=12) (actual time=0.012..0.031 rows=20 loops=1)
+   ->  Bitmap Index Scan on uq_submission_exam_student_attempt  (cost=0.00..4.43 rows=20 width=0) (actual time=0.007..0.007 rows=20 loops=1)
+   Planning:
+   Planning Time: 0.055 ms
+```
+
+**notifications unread**
+
+```
+-- with the composite index
+   ->  Bitmap Heap Scan on notifications  (cost=4.34..21.81 rows=5 width=12) (actual time=0.014..0.045 rows=10 loops=1)
+   ->  Bitmap Index Scan on ix_notifications_user_read_created  (cost=0.00..4.34 rows=5 width=0) (actual time=0.011..0.011 rows=10 loops=1)
+   Planning:
+   Planning Time: 0.248 ms
+-- without it
+   ->  Bitmap Heap Scan on notifications  (cost=4.36..37.15 rows=5 width=12) (actual time=0.013..0.024 rows=10 loops=1)
+   ->  Bitmap Index Scan on ix_notifications_user_id  (cost=0.00..4.36 rows=10 width=0) (actual time=0.009..0.010 rows=10 loops=1)
+   Planning:
+   Planning Time: 0.087 ms
+```
+
+**audit_logs org page**
+
+```
+-- with the composite index
+   ->  Index Scan Backward using ix_audit_logs_created_at on audit_logs  (cost=0.29..592.29 rows=20000 width=12) (actual time=0.014..0.021 rows=50 loops=1)
+   Planning:
+   Planning Time: 0.166 ms
+   Execution Time: 0.033 ms
+-- without it
+   ->  Index Scan Backward using ix_audit_logs_created_at on audit_logs  (cost=0.29..592.29 rows=20000 width=12) (actual time=0.007..0.013 rows=50 loops=1)
+   Planning:
+   Planning Time: 0.071 ms
+   Execution Time: 0.023 ms
+```
+
+Notes:
+- The worker scan (`status = 'in_progress' AND overall_deadline < now()`) is a
+  sequential scan without `ix_exam_sessions_status_deadline`; with it the planner
+  uses the index directly.
+- `audit_logs` keeps using the single-column `created_at` index for the ordering;
+  the composite `(organization_id, created_at)` pays off once more than one
+  organization has data, which this seed does not have.
+- `cheat_flags` moves from a `student_id`-only bitmap scan (10 rows read for one
+  candidate across every exam) to an index scan that reads exactly the candidate's
+  rows in that exam, already ordered by `timestamp`.

@@ -82,6 +82,20 @@ administrators are created by an administrator.
 
 ---
 
+## Retakes and attempts
+
+A candidate can sit an assessment more than once when the assessment's attempt
+policy allows it. Each attempt is stored separately:
+
+- the first attempt's result is never overwritten;
+- the dashboard shows the latest attempt;
+- the examiner's result pages and exports can tell attempts apart.
+
+**Signing out** now actually ends the session: the token from that browser is
+rejected immediately, not in two hours. A password reset by an administrator
+signs the account out everywhere, so anyone holding an old session has to sign in
+again with the new password.
+
 ## Limits worth knowing
 
 1. **HR users cannot import users.** Import is an organization-admin action, so

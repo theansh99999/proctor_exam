@@ -52,8 +52,9 @@ ExamProctor is architected as a modular monolith adhering to Domain-Driven Desig
           ▼                         ▼                             ▼
 ┌───────────────────┐     ┌───────────────────┐         ┌───────────────────┐
 │  PostgreSQL 15+   │     │      Redis 7+     │         │ External Services │
-│ (Pool: 20+10,     │     │ (Distributed Lock,│         │ (ServiceNow,      │
-│  Pre-ping, SSL)   │     │  Cache, TTL Fallbk│         │  LLM Generators)  │
+│ (Pool sized from  │     │ (Rate limits,     │         │ (ServiceNow,      │
+│  DB_MAX_CONNECTIONS│    │  cache, bus,      │         │  LLM Generators)  │
+│  per worker)      │     │  token denylist)  │         │                   │
 └───────────────────┘     └───────────────────┘         └───────────────────┘
 ```
 
@@ -145,15 +146,39 @@ cp .env.example .env
 Update `.env` with your PostgreSQL database URL, secret key, and optional SMTP credentials. Refer to [`docs/ENVIRONMENT_VARIABLES.md`](docs/ENVIRONMENT_VARIABLES.md) for full configuration specifications.
 
 ### 3. Run Database Migrations
-ExamProctor includes an ordered migration runner with status inspection. On an empty database it creates the base schema first, then applies every additive step, so it is safe to run before the application has ever started:
+
+ExamProctor has an ordered, recorded migration runner. What it guarantees now:
+
+- **It never runs at import time.** The app used to migrate while every worker was
+  importing `main.py`, so four workers raced the same list and a failure was
+  logged as `[STARTUP_WARN]` and ignored. The schema is applied once, inside the
+  application lifespan, before the app answers anything.
+- **One advisory lock for the whole run** (`pg_advisory_lock`), so a deploy with
+  several workers, or a worker and a release command, applies each step exactly
+  once.
+- **One transaction per step**, including its `schema_migrations` row. A failing
+  step leaves the database unchanged and the process **refuses to start**.
+- **20 additive, idempotent steps** (the last three add the retake attempt
+  number, `users.token_version`, and the composite hot-path indexes).
+
 ```bash
 # Check current migration status
-python migrations/run_migrations.py status
+python -m migrations.run_migrations status
 
-# Apply all migrations
-python migrations/run_migrations.py upgrade
+# Apply all migrations (a release command, or a one-off job on the host)
+python -m migrations.run_migrations upgrade
 ```
-In development and staging the application also creates any missing tables and applies pending migrations at startup, so an existing database picks up new columns after a deploy without shell access. Production relies on the commands above.
+
+Environment controls:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MIGRATIONS_ON_STARTUP` | `true` | Run the boot migration step in the lifespan. Set `false` when the host runs the command above as a release step. |
+| `MIGRATION_ALLOW_PRODUCTION` | unset | Required for a **CLI** run against `ENVIRONMENT=production`. The boot path is its own consent. Replaces the old `"exam_proctor" in url` check, which never matched Neon's `neondb`. |
+| `MIGRATION_BOOTSTRAP_SCHEMA` | unset | Allows a production host to create a schema from the ORM when the database is empty. Off by default: a schema with no migration history is how the 17 November deploy broke. |
+
+If a migration cannot run, the deploy fails and the previous version keeps
+serving. That is the intended failure mode.
 
 ### 4. Create the first Super Admin
 The public registration form only creates students, so a fresh install has no administrator until you provision one:
@@ -203,7 +228,7 @@ pip install -r requirements.txt
 cp .env.example .env
 # edit .env: set DATABASE_URL and SECRET_KEY
 
-python migrations/run_migrations.py upgrade          # creates the schema, applies all 13 steps
+python -m migrations.run_migrations upgrade          # creates the schema, applies all 20 steps
 
 SUPER_ADMIN_EMAIL=admin@yourdomain.com \
 SUPER_ADMIN_PASSWORD='ChangeMeOnFirstLogin#2026' \
@@ -230,8 +255,9 @@ cp .env.production.example .env
 # Build and start services
 docker compose up -d --build
 
-# Run migrations inside the container
-docker compose exec web python migrations/run_migrations.py upgrade --confirm
+# Migrations also run automatically at container start (MIGRATIONS_ON_STARTUP=true).
+# To run them deliberately instead:
+docker compose exec web python -m migrations.run_migrations upgrade --confirm
 ```
 
 ---
@@ -247,6 +273,142 @@ python -m unittest discover -s testing -p "test_*.py"
 # Run the Phase 12 End-to-End Acceptance Scenario
 python -m unittest testing/test_phase12_e2e_acceptance.py
 ```
+
+---
+
+## 🔐 Security model (what changed in the 2027-01 hardening pass)
+
+**Sessions are revocable.** A JWT carries `jti`, `iat` and `ver` (the user's
+`token_version`). Logout denies that token's `jti` for the rest of its life, so
+a copy in the browser history or a proxy log is useless; a password reset or a
+"sign out everywhere" bumps `token_version`, which rejects every token minted
+before it. The denylist is Redis when Redis is reachable and a bounded
+process-local store otherwise (`core/token_revocation.py` reports which).
+
+**Tenant isolation is deny-by-default.** Every cross-organization check now goes
+through `core.rbac.require_org_access(user, resource_org_id, "assessment")`,
+which raises 403 when the user has no organization, when the resource has none,
+or when the ids differ. Only a platform super admin passes. The old form
+(`if user.org and resource.org and user.org != resource.org`) passed on any NULL,
+and `analytics._can_view_exam` then returned `True` for an `org_admin` with no
+organization, which let such an account read every assessment's analytics.
+`can_access_org()` is the boolean form for filtering lists.
+
+**Sockets authenticate with a ticket, not a token.** `POST /api/ws-ticket`
+returns a 60-second, single-use ticket for the WebSocket handshake. The session
+token no longer travels in a URL (it was in Render's access log). The raw
+`?token=` fallback is refused unless `WS_ALLOW_QUERY_TOKEN=true`.
+
+**Production surfaces are closed by default.** `/docs`, `/redoc` and
+`/openapi.json` are off in production (`ALLOW_DOCS=true` to enable), and
+`TrustedHostMiddleware` now enforces `ALLOWED_HOSTS` (it was parsed, printed by
+the config dump and never used). The CSP no longer allows cdnjs; `jsdelivr`
+stays because the proctoring page imports MediaPipe and TensorFlow.js from it.
+
+---
+
+## 📝 Retakes and attempts
+
+`exam_sessions` always allowed several attempts; `submissions` did not, so a
+retake overwrote the first result or raised `IntegrityError`. Submissions now
+carry `attempt_number` and the unique key is `(exam_id, student_id,
+attempt_number)`. Finalization writes the attempt the session belongs to, and
+`core.submissions.latest_submission()` is the read helper for pages that mean
+"the student's result". Existing rows were backfilled to attempt 1; the
+migration checks for duplicates first and raises rather than deleting anything.
+
+---
+
+## 📈 Observability
+
+| What | Where | Notes |
+|---|---|---|
+| Request metrics | `GET /metrics` (Prometheus text) | Counts by method/route template/status class, latency histogram, in-flight, DB errors, slow queries. Per process. |
+| Error reporting | `SENTRY_DSN` | `sentry-sdk` was pinned and never initialised; it is initialised when a DSN is set (`traces_sample_rate` 0.1, no PII). |
+| Structured logs | stdout | One format for the whole app (`LOG_LEVEL`), request id and duration per request. |
+| Slow queries | logs | Statements at or above `SLOW_QUERY_MS` (default 200) are logged and counted. |
+| Health | `/health`, `/health/ready` | Liveness, and readiness with real database and cache checks. |
+
+---
+
+## ⚖️ Scaling and capacity
+
+The pool is per process and is derived from the database's budget:
+
+```
+DB_MAX_CONNECTIONS=90 WEB_CONCURRENCY=4 DB_MAX_OVERFLOW=5  ->  pool_size 15 per worker
+```
+
+Without `DB_MAX_CONNECTIONS` the default is `pool_size=5`, `max_overflow=5`,
+`pool_timeout=10s` (so exhaustion fails fast instead of hanging for 30 seconds).
+The image starts Gunicorn with `--preload` and `--max-requests 1000
+--max-requests-jitter 100`.
+
+Some state is per process, and the app now says so instead of degrading
+silently. `core/runtime_checks.py` refuses to start a **production** deploy that
+would lose a guarantee it claims (shared rate limits, a shared proctoring bus,
+one worker per instance) unless the deployment declares `SINGLE_INSTANCE=true`.
+
+| State | Shared? | Consequence with 2 instances |
+|---|---|---|
+| Rate-limit buckets | Redis when `RATE_LIMIT_STORAGE_URI` is set | Limits multiply by the instance count |
+| Maintenance flag | Redis cache + 5s TTL | The other instance keeps serving for up to 5s |
+| Teacher WebSocket registry | per process | A teacher sees only the candidates on their instance |
+| Proctoring bus | Redis when reachable | Falls back to in-process delivery (logged as an error) |
+| Uploaded files | local volume | A file uploaded on A 404s on B |
+| Background worker | PostgreSQL advisory lock | A second worker exits instead of double-running jobs |
+
+**Measured capacity** (from this repository's own harness, `TEST_LOG.md`; treat
+these as floors on modest hardware, not a capacity plan):
+
+| Setup | Concurrency | Throughput | p95 |
+|---|---|---|---|
+| 1 uvicorn worker, 2 vCPU, local PG | 10 | 67 rps | 240-388 ms |
+| 1 uvicorn worker, 2 vCPU | 25 | 62 rps | 521-724 ms |
+| 1 uvicorn worker, 2 vCPU | 50 | 50 rps | 1.2-2.6 s |
+| 4 Gunicorn workers, 1 vCPU | 10 | 45 rps | 930 ms |
+
+The four-worker run is slower at every level because the box has one core: this
+is CPU-bound Python, not a worker-count problem. At the project's own assumption
+of ~8 requests/second per actively answering candidate, 62 rps is 4-6
+simultaneous candidates; at one request every 15 seconds it is roughly 130. The
+biggest lever on that number is how often the exam page talks to the server,
+which is why the countdown now runs in the browser and the light timer endpoint
+(`/student/api/exam/{id}/timer`, two queries) only corrects the clock, every 60
+seconds and when the tab becomes visible.
+
+---
+
+## ⚠️ Known open items
+
+These are real and known, not fixed in this pass:
+
+1. **CSP still allows `'unsafe-inline'`** on `script-src` because every page
+   inlines its script blocks, and `'unsafe-eval'` because the TensorFlow.js
+   build used for phone detection evaluates code (`CSP_ALLOW_UNSAFE_EVAL=false`
+   turns it off once that path changes). Fixing this needs a nonce pass over the
+   templates.
+2. **Assignment email still runs in a FastAPI `BackgroundTask`**, not the
+   worker's job queue, so a slow SMTP server still occupies a threadpool thread
+   (it now uses one connection for the whole cohort, with timeouts, and honours
+   `MOCK_EMAIL`).
+3. **Three API contracts remain**: `/api/...` in the page routers, `/api/v1/...`
+   in the modules, and page routes. Status codes are inconsistent (several
+   creates return 200), and `auth.require_auth` answers a JSON client with a 303
+   redirect instead of 401.
+4. **No refresh token.** Access tokens still live 120 minutes; revocation covers
+   the leak case but short-lived tokens with refresh would be better.
+5. **CSRF for the unauthenticated forms** is still derived from IP + User-Agent,
+   which is forgeable behind a shared proxy.
+6. **No drift check against the models.** The hand-written runner is now
+   transactional and locked, but there is no Alembic-style autogenerate or CI
+   schema-drift test.
+7. **174 broad `except Exception`** blocks, two 3,000-4,000 line routers, and
+   grading logic still imported by the worker from a router.
+8. **No MFA for super admin** and no self-service password reset (deliberate, but
+   it means every forgotten password is an admin ticket).
+9. **The worker is poll-based** with no dead-letter path; job latency is bounded
+   by the poll interval.
 
 ---
 

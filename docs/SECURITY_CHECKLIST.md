@@ -15,9 +15,17 @@ ExamProctor incorporates defense-in-depth principles across all platform layers.
   - All user passwords are encrypted using bcrypt with adaptive work factor (`cost=12`).
   - Plaintext passwords are never logged, stored in cache, or returned in API responses.
 - [x] **JWT Token Hardening**:
-  - Access tokens expire within 60 minutes (`ACCESS_TOKEN_EXPIRE_MINUTES=60`).
-  - Tokens encode user ID, role, and organization ID; invalidated upon user suspension or password reset.
-  - Strict algorithm pinning (`HS256`).
+  - Access tokens expire within `ACCESS_TOKEN_EXPIRE_MINUTES` (default 120).
+  - Tokens encode `sub`, `role`, `iat`, `jti` and `ver`; strict algorithm pinning (`HS256`).
+  - Suspension and deactivation take effect on the next request.
+- [x] **Token Revocation** (`core/token_revocation.py`, `core/ws_ticket.py`):
+  - Logout denies the token's `jti` for the remainder of its life, so a copied
+    cookie, a proxy log entry or browser history cannot be replayed.
+  - `users.token_version` is bumped on password reset (and is the hook for "sign
+    out everywhere" and role changes); every token minted before the bump is
+    rejected by `auth.get_user_from_claims`.
+  - The denylist is Redis when reachable, with a bounded process-local fallback
+    that reports which store is in use.
 - [x] **Brute-Force & Rate Limiting**:
   - Login endpoints are throttled to 10 requests per minute per IP via SlowAPI / Redis rate limiter.
   - Repeated failures trigger account lockout warnings and admin audit alerts.
@@ -27,9 +35,15 @@ ExamProctor incorporates defense-in-depth principles across all platform layers.
 ## 3. Multi-Tenant Organization Isolation & RBAC
 
 - [x] **Organization Boundary Scoping**:
-  - `core/rbac.py` enforces tenant isolation at the query and service layer.
-  - Org Admins, Examiners, and Candidates are strictly bounded by `organization_id`.
+  - Every cross-organization check calls `core.rbac.require_org_access(user,
+    resource_org_id, "<resource>")`, which is deny-by-default: 403 when the user
+    has no organization, when the resource has none, or when the ids differ.
+  - The previous form (`if user.org and resource.org and user.org != resource.org`)
+    failed open on NULL, and `analytics._can_view_exam` returned True for an
+    `org_admin` with no organization. Both are fixed and covered by
+    `testing/test_phase69_tenant_isolation.py`.
   - Super Admin is the sole cross-tenant role with full platform visibility.
+  - New code must use the helper, not a hand-written comparison.
 - [x] **Privilege Escalation Prevention**:
   - Non-super-admins cannot elevate users to `super_admin` or reassign users across organizations.
   - Examiners cannot modify exam questions or grades outside their assigned organization.
@@ -53,6 +67,15 @@ ExamProctor incorporates defense-in-depth principles across all platform layers.
 ---
 
 ## 5. HTTP & Network Hardening
+
+- [x] **Host header validation**: `TrustedHostMiddleware` is wired to
+  `ALLOWED_HOSTS`; in production the deployed host and `*.onrender.com` are
+  allowed by default, so a forged Host header cannot reach a password-reset link.
+- [x] **API schema closed in production**: `/docs`, `/redoc` and `/openapi.json`
+  are disabled unless `ALLOW_DOCS=true`.
+- [x] **No session token in URLs**: WebSocket handshakes use a single-use
+  `POST /api/ws-ticket` ticket (60s); the legacy `?token=` handshake is refused
+  unless `WS_ALLOW_QUERY_TOKEN=true`, because the URL lands in access logs.
 
 - [x] **Security Headers Middleware (`core/security_headers.py`)**:
   - `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`

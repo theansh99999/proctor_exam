@@ -76,6 +76,20 @@ sudo systemctl status examproctor-worker.service
 
 ## 3. Background Worker Operations
 
+**One worker per platform.** The worker takes a PostgreSQL advisory lock at
+startup (`WORKER_LOCK_KEY`); a second worker logs `Another worker holds the job
+lock` and exits instead of double-sending reminders and double-finalizing
+attempts. If you run the worker on more than one host, only one of them will
+actually work — by design.
+
+**Finalization.** Each cycle selects up to `FINALIZATION_BATCH` (default 200)
+attempts that are past their own deadline, or inside an exam window that closed
+within `FINALIZATION_LOOKBACK_DAYS` (default 7). It uses `FOR UPDATE SKIP LOCKED`
+on PostgreSQL, so two workers never take the same attempt, and commits per
+attempt so one failure does not roll back the rest. It no longer loads the id of
+every exam that has ever ended.
+
+
 
 
 The background worker (`worker.py` / `modules/background/worker.py`) performs periodic maintenance every 30 seconds:
@@ -171,32 +185,49 @@ If a candidate reports an issue during an examination:
 ### 5.1 Checking Migration State
 
 ```bash
-
-python migrations/run_migrations.py status
-
+python -m migrations.run_migrations status
 ```
-
-
 
 ### 5.2 Safe Upgrades
 
 ```bash
-
-python migrations/run_migrations.py upgrade --confirm
-
+python -m migrations.run_migrations upgrade            # staging / development
+MIGRATION_ALLOW_PRODUCTION=true \
+  python -m migrations.run_migrations upgrade          # production, deliberate
 ```
 
+What happens, and what to expect:
 
+- The whole run takes `pg_advisory_lock(hashtext('examproctor_migrations'))` and
+  releases it in a `finally`, so two workers (or a worker and this command)
+  cannot apply the same step twice.
+- Each step and its `schema_migrations` row commit **together**. A failing step
+  leaves the database exactly as it was.
+- A failure **fails the boot**: the process exits instead of serving traffic on a
+  half-migrated schema. On Render the deploy is marked failed and the previous
+  version keeps serving.
+- The app runs this automatically at startup (`MIGRATIONS_ON_STARTUP=true`,
+  default) because Render's free tier has no shell. Set it to `false` only when
+  the host runs the command above as a release step.
+
+If a deploy fails on a migration:
+
+1. Read the `[FATAL] Error applying migration <version>` line; the database is
+   unchanged, so the old version is still correct.
+2. Fix the migration, or set `MIGRATIONS_ON_STARTUP=false` to restore service
+   while you fix it (the app will then run against the old schema, which is what
+   the previous release expects).
+3. Never edit `schema_migrations` by hand to skip a step.
 
 ### 5.3 Downgrading / Rolling Back a Migration
 
-If a migration needs to be rolled back to a previous state:
-
 ```bash
-
-python migrations/run_migrations.py downgrade --target phase10_admin --confirm
-
+python -m migrations.run_migrations downgrade --version phase10_admin --confirm
 ```
+
+Downgrades are provided per step and reverse that step only. The three newest
+steps (attempt number, token version, indexes) are additive and their downgrade
+keeps the columns: dropping them would destroy data for no benefit.
 
 
 
