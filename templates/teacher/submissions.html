@@ -94,34 +94,40 @@
     </div>
 </div>
 
-<!-- Stats Row -->
+<!-- Stats Row: label above the number, and a verdict colour only when there
+     is something to judge - an empty exam showing a red 0% looks like a fault. -->
 <div class="row g-3 mb-4">
-    <div class="col-md-3">
-        <div class="card glass-card text-center h-100 p-3 border-0">
-            <span class="fs-1 mb-1">{{ icon('edit') }}</span>
-            <h5 class="text-muted mb-1" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px;">Total Submissions</h5>
-            <h2 class="fw-bold text-primary display-5 mb-0">{{ total_submissions }}</h2>
+    <div class="col-6 col-md-3">
+        <div class="card stat-card h-100">
+            <div class="card-body">
+                <div class="stat-label mb-1">Total submissions</div>
+                <div class="stat-value">{{ total_submissions }}</div>
+            </div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card glass-card text-center h-100 p-3 border-0">
-            <span class="fs-1 mb-1">{{ icon('check-circle') }}</span>
-            <h5 class="text-muted mb-1" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px;">Passed</h5>
-            <h2 class="fw-bold text-success display-5 mb-0">{{ total_passed }}</h2>
+    <div class="col-6 col-md-3">
+        <div class="card stat-card h-100">
+            <div class="card-body">
+                <div class="stat-label mb-1">Passed</div>
+                <div class="stat-value{% if total_passed %} is-ok{% endif %}">{{ total_passed }}</div>
+            </div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card glass-card text-center h-100 p-3 border-0">
-            <span class="fs-1 mb-1">{{ icon('x-circle') }}</span>
-            <h5 class="text-muted mb-1" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px;">Failed</h5>
-            <h2 class="fw-bold text-danger display-5 mb-0">{{ total_failed }}</h2>
+    <div class="col-6 col-md-3">
+        <div class="card stat-card h-100">
+            <div class="card-body">
+                <div class="stat-label mb-1">Failed</div>
+                <div class="stat-value{% if total_failed %} is-bad{% endif %}">{{ total_failed }}</div>
+            </div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card glass-card text-center h-100 p-3 border-0">
-            <span class="fs-1 mb-1">{{ icon('chart') }}</span>
-            <h5 class="text-muted mb-1" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px;">Class Average</h5>
-            <h2 class="fw-bold {% if avg_score >= ((passing_marks / total_possible) * 100) %}text-success{% else %}text-danger{% endif %} display-5 mb-0">{{ avg_score }}%</h2>
+    <div class="col-6 col-md-3">
+        <div class="card stat-card h-100">
+            <div class="card-body">
+                <div class="stat-label mb-1">Class average</div>
+                <div class="stat-value{% if total_submissions and avg_score < ((passing_marks / total_possible) * 100) %} is-bad{% elif total_submissions %} is-ok{% endif %}">{{ avg_score }}%</div>
+                <div class="stat-note">Pass mark {{ passing_marks }} / {{ total_possible }}</div>
+            </div>
         </div>
     </div>
 </div>

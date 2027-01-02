@@ -31,29 +31,38 @@
 </div>
 
 <!-- Stat Cards -->
-<div class="row mb-5">
-    <div class="col-md-3 mb-3">
-        <div class="card glass-card h-100 p-3 border-0 shadow-sm" style="border-bottom: 4px solid #4f46e5 !important;">
-            <h6 class="text-muted text-uppercase fw-bold mb-2" style="font-size: 0.85rem; letter-spacing: 0.5px;">Total Exams Created</h6>
-            <h2 class="fw-bold mb-0 stat-value-primary">{{ total_exams }}</h2>
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card stat-card h-100">
+            <div class="card-body">
+                <div class="stat-label mb-1">Total exams created</div>
+                <div class="stat-value">{{ total_exams }}</div>
+            </div>
         </div>
     </div>
-    <div class="col-md-3 mb-3">
-        <div class="card glass-card h-100 p-3 border-0 shadow-sm" style="border-bottom: 4px solid #10b981 !important;">
-            <h6 class="text-muted text-uppercase fw-bold mb-2" style="font-size: 0.85rem; letter-spacing: 0.5px;">Total Students</h6>
-            <h2 class="fw-bold mb-0 stat-value-success">{{ total_students }}</h2>
+    <div class="col-6 col-md-3">
+        <div class="card stat-card h-100">
+            <div class="card-body">
+                <div class="stat-label mb-1">Total students</div>
+                <div class="stat-value">{{ total_students }}</div>
+            </div>
         </div>
     </div>
-    <div class="col-md-3 mb-3">
-        <div class="card glass-card h-100 p-3 border-0 shadow-sm" style="border-bottom: 4px solid #f59e0b !important;">
-            <h6 class="text-muted text-uppercase fw-bold mb-2" style="font-size: 0.85rem; letter-spacing: 0.5px;">Active Exams</h6>
-            <h2 class="fw-bold mb-0 text-warning" style="color: #f59e0b !important;">{{ active_count }}</h2>
+    <div class="col-6 col-md-3">
+        <div class="card stat-card h-100">
+            <div class="card-body">
+                <div class="stat-label mb-1">Active exams</div>
+                <div class="stat-value{% if active_count %} is-accent{% endif %}">{{ active_count }}</div>
+            </div>
         </div>
     </div>
-    <div class="col-md-3 mb-3">
-        <div class="card glass-card h-100 p-3 border-0 shadow-sm" style="border-bottom: 4px solid #ef4444 !important;">
-            <h6 class="text-muted text-uppercase fw-bold mb-2" style="font-size: 0.85rem; letter-spacing: 0.5px;">Global Average Score</h6>
-            <h2 class="fw-bold mb-0 text-danger" style="color: #ef4444 !important;">{{ avg_score }}%</h2>
+    <div class="col-6 col-md-3">
+        <div class="card stat-card h-100">
+            <div class="card-body">
+                <div class="stat-label mb-1">Average score</div>
+                <div class="stat-value">{{ avg_score }}%</div>
+                <div class="stat-note">Across graded submissions</div>
+            </div>
         </div>
     </div>
 </div>

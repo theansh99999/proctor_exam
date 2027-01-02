@@ -1,0 +1,287 @@
+/* ============================================================================
+   ExamProctor design system
+   ----------------------------------------------------------------------------
+   One stylesheet, loaded after style.css, that defines the tokens (colour,
+   type, spacing, radius) and the components (cards, tables, badges, buttons,
+   forms, empty states) every page uses. It is written against the classes the
+   templates already emit, so applying it costs no markup churn and no
+   JavaScript: no framework, no new blocking asset, no extra query.
+   ========================================================================== */
+
+:root {
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --ink-3: #64748b;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --surface: #ffffff;
+  --canvas: #f6f7f9;
+  --accent: #4338ca;
+  --accent-weak: #eef2ff;
+  --ok: #15803d;
+  --ok-weak: #ecfdf3;
+  --warn: #b45309;
+  --warn-weak: #fffaeb;
+  --bad: #b42318;
+  --bad-weak: #fef3f2;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .06);
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px;
+  --space-4: 16px; --space-5: 24px; --space-6: 32px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body {
+  background: var(--canvas) !important;
+  color: var(--ink) !important;
+  font-family: var(--font) !important;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Top bar: quiet, one accent, no shadow drama ─────────────────────────── */
+.navbar.bg-dark {
+  background: var(--surface) !important;
+  border-bottom: 1px solid var(--line);
+  box-shadow: none !important;
+  padding: 10px 0;
+}
+.navbar .navbar-brand {
+  color: var(--ink) !important;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  font-size: 15px;
+}
+.navbar .navbar-brand::before {
+  content: "";
+  display: inline-block;
+  width: 22px; height: 22px;
+  margin-right: 10px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--accent), #6366f1);
+  vertical-align: -6px;
+}
+.navbar .nav-link, .navbar .btn-link { color: var(--ink-2) !important; font-size: 13.5px; }
+.navbar .dropdown-toggle { color: var(--ink) !important; font-size: 13.5px; font-weight: 500; }
+
+/* ── Container + rhythm ──────────────────────────────────────────────────── */
+.container { max-width: 1140px; }
+main, .container > .row { margin-bottom: var(--space-5); }
+
+/* ── Kill the hero block: it costs the whole first screen and says nothing ─ */
+.hero, .hero-banner, .dashboard-hero, [class*="hero"] {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius) !important;
+  padding: var(--space-5) !important;
+  box-shadow: none !important;
+  min-height: 0 !important;
+  background-image: none !important;
+}
+[class*="hero"] h1, .display-4, .display-5 {
+  font-size: 24px !important;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+  font-weight: 650 !important;
+  margin-bottom: var(--space-2) !important;
+}
+[class*="hero"] p, .lead { font-size: 14px !important; color: var(--ink-3) !important; max-width: 60ch; }
+[class*="hero"] .badge, .badge.bg-primary, .badge.bg-info {
+  background: var(--accent-weak) !important;
+  color: var(--accent) !important;
+  font-weight: 600;
+  letter-spacing: .02em;
+  border: 0;
+  padding: 4px 10px;
+}
+
+/* ── Cards: one surface, hairline border, no coloured feet ───────────────── */
+.card, .glass-card {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: var(--shadow) !important;
+  backdrop-filter: none !important;
+}
+.card { margin-bottom: var(--space-4); }
+.card-body { padding: 20px !important; }
+.card-header {
+  background: transparent !important;
+  border-bottom: 1px solid var(--line) !important;
+  padding: 14px 20px !important;
+  font-weight: 600;
+  font-size: 14px;
+}
+.card h5, .card h6, .card .card-title { font-size: 14px; font-weight: 600; letter-spacing: -.005em; }
+.card [class*="border-bottom"], .card [class*="border-start"] { border-color: var(--line) !important; }
+
+/* Stat cards: label, then number in ink - a zero is not an error ─────────── */
+.stat-card, .metric-card { border-radius: var(--radius) !important; }
+.stat-card .display-6, .stat-card h2, .stat-card .fs-2,
+.metric-card .display-6, .metric-card h2 {
+  font-size: 26px !important;
+  font-weight: 650 !important;
+  letter-spacing: -.02em;
+  color: var(--ink) !important;
+  line-height: 1.1;
+}
+.stat-card small, .stat-card .text-muted, .metric-card small {
+  font-size: 11px !important;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-3) !important;
+}
+
+/* ── Buttons: three variants, one height ─────────────────────────────────── */
+.btn {
+  border-radius: var(--radius-sm) !important;
+  font-size: 13.5px !important;
+  font-weight: 550 !important;
+  padding: 8px 14px !important;
+  box-shadow: none !important;
+  border-width: 1px !important;
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.btn-primary, .btn-primary-custom, .btn.bg-primary {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #fff !important;
+}
+.btn-primary:hover, .btn-primary-custom:hover { background: #3730a3 !important; border-color: #3730a3 !important; }
+.btn-outline-primary, .btn-outline-secondary, .btn-outline-dark {
+  background: var(--surface) !important;
+  border-color: var(--line-strong) !important;
+  color: var(--ink) !important;
+}
+.btn-outline-primary:hover, .btn-outline-secondary:hover, .btn-outline-dark:hover {
+  background: #f8fafc !important;
+  border-color: var(--ink-3) !important;
+}
+.btn-success, .btn.bg-success { background: var(--ok) !important; border-color: var(--ok) !important; }
+.btn-danger, .btn-outline-danger { color: var(--bad) !important; }
+.btn-danger { background: var(--bad) !important; border-color: var(--bad) !important; color: #fff !important; }
+.btn-sm { padding: 5px 10px !important; font-size: 12.5px !important; }
+
+/* ── Badges: tinted pill, semantic only ──────────────────────────────────── */
+.badge {
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: .02em;
+  padding: 3px 9px !important;
+}
+.badge.bg-success, .badge.text-bg-success { background: var(--ok-weak) !important; color: var(--ok) !important; }
+.badge.bg-danger, .badge.text-bg-danger { background: var(--bad-weak) !important; color: var(--bad) !important; }
+.badge.bg-warning, .badge.text-bg-warning { background: var(--warn-weak) !important; color: var(--warn) !important; }
+.badge.bg-secondary, .badge.text-bg-secondary { background: #f1f5f9 !important; color: var(--ink-2) !important; }
+
+/* ── Tables: calm rows, aligned numbers, sticky head ─────────────────────── */
+.table { --bs-table-bg: transparent; font-size: 13.5px; margin-bottom: 0; }
+.table > :not(caption) > * > * { padding: 11px 12px; border-bottom: 1px solid var(--line); }
+.table thead th {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--surface);
+  position: sticky; top: 0; z-index: 1;
+}
+.table tbody tr:hover > * { background: #fafbfc; }
+.table td, .table th { vertical-align: middle; }
+
+/* ── Forms ───────────────────────────────────────────────────────────────── */
+.form-label { font-size: 12.5px; font-weight: 550; color: var(--ink-2); margin-bottom: 6px; }
+.form-control, .form-select {
+  border-radius: var(--radius-sm) !important;
+  border-color: var(--line-strong) !important;
+  font-size: 14px !important;
+  padding: 9px 12px !important;
+  min-height: 40px;
+}
+.form-control:focus, .form-select:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px rgba(67, 56, 202, .14) !important;
+}
+.form-text, .form-text.text-muted { font-size: 12px; color: var(--ink-3) !important; }
+.invalid-feedback, .text-danger.small { font-size: 12px; font-weight: 500; }
+
+/* ── Page headers: title left, actions right, one line ───────────────────── */
+.page-header, .d-flex.justify-content-between.align-items-center {
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+h1, .h1 { font-size: 22px !important; font-weight: 650 !important; letter-spacing: -.02em; }
+h2, .h2 { font-size: 18px !important; font-weight: 620 !important; letter-spacing: -.01em; }
+h3, .h3 { font-size: 16px !important; font-weight: 600 !important; }
+h4, h5, h6 { font-size: 14px !important; font-weight: 600 !important; }
+.text-muted { color: var(--ink-3) !important; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* ── Auth pages: one card, no marketing ──────────────────────────────────── */
+.auth-card, .card.glass-card.p-5 { max-width: 420px; margin: 6vh auto 0; padding: 28px !important; }
+.auth-card h1, .auth-card h2 { font-size: 20px !important; }
+
+/* ── Mobile: one column, tables become cards, actions stay reachable ─────── */
+@media (max-width: 767.98px) {
+  .container { padding-left: 14px; padding-right: 14px; }
+  [class*="hero"] { padding: 18px !important; }
+  [class*="hero"] h1, .display-4 { font-size: 20px !important; }
+  .card-body { padding: 16px !important; }
+  .table-responsive { border: 0; }
+  .table thead { display: none; }
+  .table tbody tr {
+    display: block;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    margin-bottom: 10px;
+    padding: 6px 2px;
+    background: var(--surface);
+  }
+  .table tbody td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 6px 12px; }
+  .table tbody td::before {
+    content: attr(data-label);
+    font-size: 11px;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .btn, .btn-sm { min-height: 40px; }
+}
+
+/* ── Stat block: label above, one number, colour only when it means something ─
+   A zero is not an error: 0 failed submissions is good news, and a red 0 reads
+   as a fault. The number stays ink unless the value carries a verdict. */
+.stat-card .stat-value {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -.02em;
+  line-height: 1.1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.stat-card .stat-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.stat-card .stat-note { font-size: 12px; color: var(--ink-3); }
+.stat-value.is-ok { color: var(--ok); }
+.stat-value.is-bad { color: var(--bad); }
+.stat-value.is-accent { color: var(--accent); }
+
+/* Empty state: one icon, one sentence, one action - never a bare zero table */
+.empty-state {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--ink-3);
+}
+.empty-state .empty-title { font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+.empty-state .empty-body { font-size: 13px; max-width: 46ch; margin: 0 auto 14px; }
