@@ -10,7 +10,7 @@ from core.templates import templates
 from modules.assessments.service import AssessmentService
 from modules.assessments.schemas import AssessmentOut
 from modules.questions.service import QuestionBankService
-from core.rbac import normalize_role, PlatformRole
+from core.rbac import normalize_role, PlatformRole, can_access_org
 
 router = APIRouter(prefix="/teacher", tags=["Teacher Dashboard"])
 
@@ -2636,7 +2636,7 @@ def view_student_flags(exam_id: int, student_id: int, request: Request, page: in
     # teacher pages do not allow.
     is_owner = _owned_exam(db, exam_id, current_user, allow_creator=True) is not None
 
-    same_org = current_user.organization_id and exam.organization_id and (current_user.organization_id == exam.organization_id)
+    same_org = can_access_org(current_user, exam.organization_id)
 
     if not is_owner and not same_org and current_user.role != "super_admin":
 

@@ -28,13 +28,7 @@ from modules.questions.schemas import (
     SUPPORTED_DIFFICULTIES,
     SUPPORTED_STATUSES
 )
-from core.rbac import (
-    is_super_admin,
-    is_org_admin,
-    is_examiner_or_admin,
-    is_candidate,
-    enforce_org_access
-)
+from core.rbac import (is_super_admin, is_org_admin, is_examiner_or_admin, is_candidate, enforce_org_access, require_org_access)
 
 class QuestionBankService:
     # =========================================================================
@@ -96,8 +90,8 @@ class QuestionBankService:
             target_org_id = current_user.organization_id
         else:
             if current_user.organization_id is not None:
-                if target_org_id and target_org_id != current_user.organization_id:
-                    raise HTTPException(status_code=403, detail="Cannot create question for another organization.")
+                if target_org_id:
+                    require_org_access(current_user, target_org_id, "organization")
                 target_org_id = current_user.organization_id
 
         tags_str = json.dumps(data.tags) if data.tags else None

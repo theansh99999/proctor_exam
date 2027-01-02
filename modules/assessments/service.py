@@ -27,14 +27,7 @@ from modules.assessments.schemas import (
     AssessmentAssignmentsDetail,
     AssessmentStatisticsOut
 )
-from core.rbac import (
-    is_super_admin,
-    is_org_admin,
-    is_examiner_or_admin,
-    is_candidate,
-    enforce_org_access,
-    verify_org_access
-)
+from core.rbac import (is_super_admin, is_org_admin, is_examiner_or_admin, is_candidate, enforce_org_access, verify_org_access, require_org_access)
 from time_utils import to_utc, utc_now
 
 ALLOWED_TYPES = {"academic", "placement", "technical", "custom"}
@@ -99,8 +92,8 @@ class AssessmentService:
             target_org_id = current_user.organization_id
         else:
             if current_user.organization_id is not None:
-                if target_org_id and target_org_id != current_user.organization_id:
-                    raise HTTPException(status_code=403, detail="Cannot create assessment for another organization.")
+                if target_org_id:
+                    require_org_access(current_user, target_org_id, "organization")
                 target_org_id = current_user.organization_id
 
         # Group verification if provided
@@ -109,8 +102,8 @@ class AssessmentService:
             if not group:
                 raise HTTPException(status_code=400, detail="Specified group not found.")
             if not is_super_admin(current_user):
-                if is_org_admin(current_user) and group.organization_id != current_user.organization_id:
-                    raise HTTPException(status_code=403, detail="Group does not belong to your organization.")
+                if is_org_admin(current_user):
+                    require_org_access(current_user, group.organization_id, "group")
                 if not is_org_admin(current_user) and group.teacher_id != current_user.id:
                     raise HTTPException(status_code=403, detail="You do not own the specified group.")
 
@@ -178,8 +171,8 @@ class AssessmentService:
         # Examiner authorization check
         if not is_super_admin(current_user) and not is_org_admin(current_user):
             if is_examiner_or_admin(current_user):
-                if exam.creator_id and exam.creator_id != current_user.id and exam.organization_id != current_user.organization_id:
-                    raise HTTPException(status_code=403, detail="Not authorized to view this assessment.")
+                if exam.creator_id and exam.creator_id != current_user.id:
+                    require_org_access(current_user, exam.organization_id, "assessment")
             else:
                 # Candidate: must not view draft assessments or assessments not assigned to them
                 if exam.status in ("draft", "archived"):
@@ -475,12 +468,17 @@ class AssessmentService:
 
         for cand in candidate_map.values():
             # Organization isolation validation: candidate must belong to assessment's organization
-            if exam.organization_id is not None and cand.organization_id is not None:
-                if cand.organization_id != exam.organization_id and not is_super_admin(current_user):
-                    raise HTTPException(
-                        status_code=403,
-                        detail=f"Candidate {cand.email} belongs to a different organization."
-                    )
+            # Deny by default: a candidate or assessment without an organization
+            # is not a match, it is missing data.
+            if not is_super_admin(current_user) and (
+                exam.organization_id is None
+                or cand.organization_id is None
+                or cand.organization_id != exam.organization_id
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Candidate {cand.email} belongs to a different organization."
+                )
 
             # Prevent duplicate assignment
             existing = db.query(models.AssessmentAssignment).filter(
@@ -526,12 +524,15 @@ class AssessmentService:
 
         for grp in groups:
             # Org check on group
-            if exam.organization_id is not None and grp.organization_id is not None:
-                if grp.organization_id != exam.organization_id and not is_super_admin(current_user):
-                    raise HTTPException(
-                        status_code=403,
-                        detail=f"Group '{grp.name}' belongs to a different organization."
-                    )
+            if not is_super_admin(current_user) and (
+                exam.organization_id is None
+                or grp.organization_id is None
+                or grp.organization_id != exam.organization_id
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Group '{grp.name}' belongs to a different organization."
+                )
 
             # Check duplicate
             existing = db.query(models.AssessmentAssignment).filter(

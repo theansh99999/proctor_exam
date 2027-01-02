@@ -25,7 +25,7 @@ from modules.evaluation.schemas import (
     ResultExportItem
 )
 from modules.evaluation.service import EvaluationService
-from core.rbac import verify_org_access
+from core.rbac import verify_org_access, require_org_access
 
 router = APIRouter(tags=["Evaluation, Grading & Results"])
 
@@ -50,8 +50,7 @@ def create_assessment_section(
         raise HTTPException(status_code=404, detail="Assessment not found")
 
     if current_user.role != "super_admin":
-        if current_user.organization_id and exam.organization_id and current_user.organization_id != exam.organization_id:
-            raise HTTPException(status_code=403, detail="Not authorized for another organization")
+        require_org_access(current_user, exam.organization_id, "assessment")
 
     sec = models.AssessmentSection(
         exam_id=exam.id,

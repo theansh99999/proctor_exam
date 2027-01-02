@@ -16,12 +16,7 @@ from sqlalchemy import or_, desc
 from fastapi import HTTPException
 
 import models
-from core.rbac import (
-    is_super_admin,
-    is_org_admin,
-    is_examiner_or_admin,
-    verify_org_access
-)
+from core.rbac import (is_super_admin, is_org_admin, is_examiner_or_admin, verify_org_access, require_org_access)
 from time_utils import utc_now, to_utc
 
 
@@ -404,8 +399,8 @@ class TemplateService:
             if not group:
                 raise HTTPException(status_code=400, detail="Specified group not found.")
             if not is_super_admin(current_user):
-                if is_org_admin(current_user) and group.organization_id != current_user.organization_id:
-                    raise HTTPException(status_code=403, detail="Group does not belong to your organization.")
+                if is_org_admin(current_user):
+                    require_org_access(current_user, group.organization_id, "group")
 
         assessment_title = req.title.strip() if req.title and req.title.strip() else template.title
 

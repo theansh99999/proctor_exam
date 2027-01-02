@@ -23,13 +23,7 @@ from fastapi import HTTPException, status
 import models
 import auth
 from time_utils import utc_now
-from core.rbac import (
-    PlatformRole,
-    normalize_role,
-    is_super_admin,
-    is_org_admin,
-    enforce_org_access
-)
+from core.rbac import (PlatformRole, normalize_role, is_super_admin, is_org_admin, enforce_org_access, require_org_access)
 from modules.admin.schemas import (
     OrganizationCreateAdmin,
     OrganizationUpdateAdmin,
@@ -1071,8 +1065,8 @@ class AdminService:
         if is_org_admin(current_user) and not is_super_admin(current_user):
             if normalize_role(user.role) == PlatformRole.SUPER_ADMIN:
                 raise HTTPException(status_code=403, detail="Privilege escalation prevented: cannot modify Super Admin.")
-            if data.organization_id is not None and data.organization_id != current_user.organization_id:
-                raise HTTPException(status_code=403, detail="Cannot transfer user outside your organization.")
+            if data.organization_id is not None:
+                require_org_access(current_user, data.organization_id, "organization")
 
         changes = {}
         if data.name is not None:

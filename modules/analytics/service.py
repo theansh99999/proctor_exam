@@ -21,6 +21,7 @@ from fastapi import HTTPException
 import models
 from core.csv_safe import csv_cell
 from time_utils import utc_now, to_utc_iso
+from core.rbac import require_org_access, can_access_org
 
 
 
@@ -35,7 +36,10 @@ def _can_view_exam(user: models.User, exam: models.Exam) -> bool:
     role = (getattr(user, "role", "") or "").lower()
     if role == "super_admin":
         return True
-    if user.organization_id and exam.organization_id and user.organization_id != exam.organization_id:
+    # Deny by default: a NULL on either side is not permission. This used to
+    # fall through for an org_admin with no organization, so such an account
+    # could read the analytics of every assessment on the platform.
+    if not can_access_org(user, exam.organization_id):
         return False
     if role == "org_admin":
         return True
@@ -211,8 +215,7 @@ class AnalyticsService:
 
         # Scoping check for non-self users
         if not is_self and requesting_user.role != "super_admin":
-            if requesting_user.organization_id and student.organization_id and requesting_user.organization_id != student.organization_id:
-                raise HTTPException(status_code=403, detail="Not authorized to access another organization's candidate")
+            require_org_access(requesting_user, student.organization_id, "candidate")
 
         # Query all candidate results
         res_query = db.query(models.ExamResult).join(models.ExamResult.exam).filter(
@@ -605,8 +608,7 @@ class AnalyticsService:
         if current_user.role == "super_admin":
             org_id = target_org_id
         else:
-            if target_org_id and current_user.organization_id != target_org_id:
-                raise HTTPException(status_code=403, detail="Not authorized to access another organization's dashboard")
+            require_org_access(current_user, target_org_id, "organization")
             org_id = current_user.organization_id
 
         org = db.query(models.Organization).filter_by(id=org_id).first() if org_id else None
@@ -777,8 +779,7 @@ class AnalyticsService:
 
         is_self = (requesting_user.id == candidate_id)
         if not is_self and requesting_user.role != "super_admin":
-            if requesting_user.organization_id and student.organization_id and requesting_user.organization_id != student.organization_id:
-                raise HTTPException(status_code=403, detail="Not authorized for another organization")
+            require_org_access(requesting_user, student.organization_id, "candidate")
 
         results = db.query(models.ExamResult).join(models.ExamResult.exam).filter(
             models.ExamResult.student_id == student.id

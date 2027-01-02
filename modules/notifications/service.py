@@ -1134,7 +1134,7 @@ class NotificationService:
                 raise HTTPException(status_code=404, detail="Assessment not found.")
 
             # Cross-organization check
-            if org_id is not None and exam.organization_id != org_id and not is_super_admin(current_user):
+            if org_id is not None and (exam.organization_id is None or exam.organization_id != org_id):
                 raise HTTPException(status_code=403, detail="Cannot send announcements across organizations.")
 
             # Examiner authorization check
@@ -1152,7 +1152,7 @@ class NotificationService:
                 raise HTTPException(status_code=404, detail="Group not found.")
 
             # Cross-org check
-            if org_id is not None and group.organization_id != org_id and not is_super_admin(current_user):
+            if org_id is not None and (group.organization_id is None or group.organization_id != org_id):
                 raise HTTPException(status_code=403, detail="Cannot send announcements across organizations.")
 
             # Examiner check
@@ -1171,7 +1171,7 @@ class NotificationService:
                 raise HTTPException(status_code=404, detail="Candidate not found.")
 
             # Cross-org check
-            if org_id is not None and cand.organization_id != org_id and not is_super_admin(current_user):
+            if org_id is not None and (cand.organization_id is None or cand.organization_id != org_id):
                 raise HTTPException(status_code=403, detail="Cannot send announcements across organizations.")
 
             candidate_ids.add(cand.id)

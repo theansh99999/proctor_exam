@@ -26,6 +26,7 @@ from fastapi import HTTPException
 import models
 
 from time_utils import utc_now, to_utc_iso
+from core.rbac import require_org_access
 
 
 
@@ -941,9 +942,7 @@ class EvaluationService:
 
         if grader.role != "super_admin":
 
-            if grader.organization_id and exam.organization_id and grader.organization_id != exam.organization_id:
-
-                raise HTTPException(status_code=403, detail="Not authorized to grade answers for another organization")
+            require_org_access(grader, exam.organization_id, "assessment")
 
 
 
@@ -1043,9 +1042,7 @@ class EvaluationService:
 
         if grader.role != "super_admin":
 
-            if grader.organization_id and exam.organization_id and grader.organization_id != exam.organization_id:
-
-                raise HTTPException(status_code=403, detail="Not authorized to regrade answers for another organization")
+            require_org_access(grader, exam.organization_id, "assessment")
 
 
 
@@ -1215,9 +1212,7 @@ class EvaluationService:
 
         if examiner.role != "super_admin":
 
-            if examiner.organization_id and exam.organization_id and examiner.organization_id != exam.organization_id:
-
-                raise HTTPException(status_code=403, detail="Not authorized to modify results for another organization")
+            require_org_access(examiner, exam.organization_id, "assessment")
 
 
 
@@ -1355,9 +1350,7 @@ class EvaluationService:
 
         if not is_student and current_user.role != "super_admin":
 
-            if current_user.organization_id and exam.organization_id and current_user.organization_id != exam.organization_id:
-
-                raise HTTPException(status_code=403, detail="Not authorized to view results for another organization")
+            require_org_access(current_user, exam.organization_id, "assessment")
 
 
 
@@ -1541,9 +1534,7 @@ class EvaluationService:
 
         if examiner.role != "super_admin":
 
-            if examiner.organization_id and exam.organization_id and examiner.organization_id != exam.organization_id:
-
-                raise HTTPException(status_code=403, detail="Not authorized to export results for another organization")
+            require_org_access(examiner, exam.organization_id, "assessment")
 
 
 

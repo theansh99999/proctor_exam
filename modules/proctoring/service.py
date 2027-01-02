@@ -54,6 +54,8 @@ from modules.proctoring.schemas import (
     SessionIntegritySummary
 
 )
+from core.rbac import require_org_access
+
 
 
 
@@ -309,9 +311,7 @@ class ProctoringService:
 
         if current_user.role != "super_admin":
 
-            if current_user.organization_id and exam.organization_id and current_user.organization_id != exam.organization_id:
-
-                raise HTTPException(status_code=403, detail="Not authorized to configure proctoring for another organization")
+            require_org_access(current_user, exam.organization_id, "assessment")
 
 
 
@@ -801,9 +801,7 @@ class ProctoringService:
 
         if reviewer.role != "super_admin":
 
-            if reviewer.organization_id and exam.organization_id and reviewer.organization_id != exam.organization_id:
-
-                raise HTTPException(status_code=403, detail="Not authorized to review events outside your organization")
+            require_org_access(reviewer, exam.organization_id, "assessment")
 
 
 
@@ -871,9 +869,7 @@ class ProctoringService:
 
         if current_user.role != "super_admin":
 
-            if current_user.organization_id and exam.organization_id and current_user.organization_id != exam.organization_id:
-
-                raise HTTPException(status_code=403, detail="Not authorized to view assessment outside your organization")
+            require_org_access(current_user, exam.organization_id, "assessment")
 
 
 

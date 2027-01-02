@@ -18,7 +18,7 @@ from fastapi import HTTPException
 
 import models
 from time_utils import utc_now, to_utc_iso
-from core.rbac import is_super_admin, is_org_admin, is_examiner_or_admin
+from core.rbac import is_super_admin, is_org_admin, is_examiner_or_admin, require_org_access
 from modules.integrations.base import (
     STATUS_UNTESTED,
     STATUS_CONNECTED,
@@ -400,8 +400,7 @@ class IntegrationService:
             if not exam:
                 raise HTTPException(status_code=404, detail="Target assessment not found.")
             if not is_super_admin(current_user):
-                if current_user.organization_id and exam.organization_id and current_user.organization_id != exam.organization_id:
-                    raise HTTPException(status_code=403, detail="Not authorized for this assessment.")
+                require_org_access(current_user, exam.organization_id, "assessment")
 
         provider = get_provider("question_generator")
         org_id = current_user.organization_id if not is_super_admin(current_user) else None
@@ -683,8 +682,7 @@ class IntegrationService:
 
         # Organization check
         if not is_super_admin(current_user):
-            if current_user.organization_id and exam.organization_id and current_user.organization_id != exam.organization_id:
-                raise HTTPException(status_code=403, detail="Not authorized to sync another organization's assessment.")
+            require_org_access(current_user, exam.organization_id, "assessment")
 
         provider = get_provider("servicenow")
         org_id = exam.organization_id or current_user.organization_id
@@ -954,8 +952,7 @@ class IntegrationService:
             raise HTTPException(status_code=404, detail="Sync record not found.")
 
         if not is_super_admin(current_user):
-            if current_user.organization_id and sync_rec.organization_id and current_user.organization_id != sync_rec.organization_id:
-                raise HTTPException(status_code=403, detail="Not authorized for this record.")
+            require_org_access(current_user, sync_rec.organization_id, "sync record")
 
         sync_rec.attempts = (sync_rec.attempts or 1) + 1
         sync_rec.last_attempt_at = utc_now()
@@ -1101,9 +1098,8 @@ class IntegrationService:
         exam = db.query(models.Exam).filter_by(id=exam_id).first()
         if not exam:
             raise HTTPException(status_code=404, detail="Assessment not found.")
-        if (not is_super_admin(current_user) and current_user.organization_id
-                and exam.organization_id and current_user.organization_id != exam.organization_id):
-            raise HTTPException(status_code=403, detail="Not authorized to export another organization's assessment.")
+        if not is_super_admin(current_user):
+            require_org_access(current_user, exam.organization_id, "assessment")
         try:
             provider = get_provider(provider_name)
         except KeyError:
@@ -1199,9 +1195,8 @@ class IntegrationService:
         exam = db.query(models.Exam).filter_by(id=exam_id).first()
         if not exam:
             raise HTTPException(status_code=404, detail="Assessment not found.")
-        if (not is_super_admin(current_user) and current_user.organization_id
-                and exam.organization_id and current_user.organization_id != exam.organization_id):
-            raise HTTPException(status_code=403, detail="Not authorized to import another organization's assessment.")
+        if not is_super_admin(current_user):
+            require_org_access(current_user, exam.organization_id, "assessment")
         try:
             provider = get_provider(provider_name)
         except KeyError:

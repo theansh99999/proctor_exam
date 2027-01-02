@@ -20,6 +20,7 @@ import models
 from modules.proctoring.schemas import ProctoringEventIngest
 from modules.proctoring.service import ProctoringService as CoreProctoringService
 from services.proctoring import store
+from core.rbac import require_org_access
 
 logger = logging.getLogger("examproctor.proctoring.service")
 
@@ -88,11 +89,7 @@ class ProctoringMonitorService:
             raise HTTPException(status_code=404, detail="Assessment not found")
 
         if getattr(viewer, "role", None) != "super_admin":
-            if viewer.organization_id and exam.organization_id and viewer.organization_id != exam.organization_id:
-                raise HTTPException(
-                    status_code=403,
-                    detail="Not authorized to view assessment outside your organization",
-                )
+            require_org_access(viewer, exam.organization_id, "assessment")
 
         store.sync_sessions_from_core(db, exam_id)
         snapshot = store.live_snapshot(db, exam_id, page=page, page_size=page_size)

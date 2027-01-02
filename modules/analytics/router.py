@@ -24,6 +24,7 @@ from modules.analytics.schemas import (
     OrganizationDashboardMetrics
 )
 from modules.analytics.service import AnalyticsService
+from core.rbac import require_org_access
 
 router = APIRouter(tags=["Analytics, Dashboards & Reporting"])
 
@@ -143,8 +144,7 @@ def get_assessment_question_analytics(
         raise HTTPException(status_code=404, detail="Assessment not found")
 
     if current_user.role != "super_admin":
-        if current_user.organization_id and exam.organization_id and current_user.organization_id != exam.organization_id:
-            raise HTTPException(status_code=403, detail="Not authorized for another organization")
+        require_org_access(current_user, exam.organization_id, "assessment")
 
     analytics = AnalyticsService.get_question_bank_analytics(
         db=db,
@@ -257,8 +257,7 @@ def export_question_analytics_csv(
         raise HTTPException(status_code=404, detail="Assessment not found")
 
     if current_user.role != "super_admin":
-        if current_user.organization_id and exam.organization_id and current_user.organization_id != exam.organization_id:
-            raise HTTPException(status_code=403, detail="Not authorized for another organization")
+        require_org_access(current_user, exam.organization_id, "assessment")
 
     csv_content = AnalyticsService.generate_question_analytics_csv(
         db=db,
