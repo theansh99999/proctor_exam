@@ -3276,3 +3276,20 @@ Remaining: the worker still cannot run while a free instance is asleep, so a
 job queued at 3 AM is processed when the next request wakes the service. A paid
 worker service (or a cron that runs one cycle) is the durable answer and is a
 money decision for the owner.
+
+---
+
+## Cycle 47 - the duplicate service is suspended
+
+A second Render service, `proctor_exam` (srv-d7tetiegvqtc73clgapg,
+https://proctor-exam.onrender.com), also auto-deployed this repo. Its
+DATABASE_URL points at a Render Postgres that no longer accepts connections, so
+every push since the first audit pass produced a "deploy failed for proctor_exam"
+email - one per commit, on top of the real deploy on the live service
+(exam-proctor-cl7j, srv-dbpagnnf3r2c73fjcv8g). A real failure on the live
+service would have been one more email in that noise.
+
+The duplicate is now suspended in Render (reversible: the service page has
+"Resume service"; suspension keeps the config and the service is not billed).
+Nothing in the repo references proctor-exam.onrender.com, and the live service is
+untouched and healthy afterwards.
