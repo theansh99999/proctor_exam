@@ -16,7 +16,8 @@ from starlette.types import ASGIApp
 from fastapi import Request, Response, APIRouter, status
 from fastapi.responses import JSONResponse
 
-from database import check_database_health
+from database import check_database_health, engine
+from core import metrics
 from core.cache import check_redis_health
 from time_utils import utc_now, to_utc_iso
 
@@ -32,10 +33,19 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         request.state.request_id = request_id
 
-        # 2. Timing
+        # 2. Timing (and metrics: one series per route template, not per URL)
         start_time = time.perf_counter()
-        response: Response = await call_next(request)
-        process_time_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        metrics.inc_in_flight(1)
+        try:
+            response: Response = await call_next(request)
+        finally:
+            metrics.inc_in_flight(-1)
+        elapsed = time.perf_counter() - start_time
+        process_time_ms = round(elapsed * 1000, 2)
+        try:
+            metrics.observe_request(request.method, metrics._route_label(request), response.status_code, elapsed)
+        except Exception:
+            pass
 
         # 3. Add headers
         response.headers["X-Request-ID"] = request_id
@@ -59,6 +69,13 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
 
 # ── Health Check Router ───────────────────────────────────────────────────────
 health_router = APIRouter(tags=["System Health & Observability"])
+
+
+@health_router.get("/metrics", include_in_schema=False)
+def metrics_endpoint():
+    """Prometheus text exposition. Per process; scrape every instance."""
+    from fastapi.responses import PlainTextResponse
+    return PlainTextResponse(metrics.render_prometheus(), media_type="text/plain; version=0.0.4")
 
 
 @health_router.get("/health", status_code=status.HTTP_200_OK)
@@ -99,3 +116,82 @@ def readiness_probe():
         },
         status_code=http_status
     )
+
+
+# ── Logging, slow queries, error reporting ────────────────────────────────────
+SLOW_QUERY_MS = float(__import__("os").getenv("SLOW_QUERY_MS", "200"))
+
+
+def configure_logging(level: str | None = None) -> None:
+    """One log configuration for the whole app, instead of uvicorn's defaults.
+
+    Every line carries the logger name and a stable format, so `grep` and a log
+    drain both work, and 17 `print()` calls stop being the only error trail.
+    """
+    import os
+    level = level or os.getenv("LOG_LEVEL", "INFO")
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter(
+        "%(asctime)s %(levelname)s [%(name)s] %(message)s"
+    ))
+    root = logging.getLogger()
+    if not root.handlers:
+        root.addHandler(handler)
+    root.setLevel(level.upper())
+    logging.getLogger("examproctor").setLevel(level.upper())
+
+
+def install_slow_query_hook(threshold_ms: float | None = None) -> None:
+    """Log any statement slower than the threshold, and count it.
+
+    Without this, "the page got slower" is unanswerable without a profiler.
+    """
+    from sqlalchemy import event
+
+    threshold = SLOW_QUERY_MS if threshold_ms is None else threshold_ms
+    slow_logger = logging.getLogger("examproctor.slowquery")
+
+    def before_cursor_execute(conn, cursor, statement, parameters, context, executemany):
+        context._query_start_time = time.perf_counter()
+
+    def after_cursor_execute(conn, cursor, statement, parameters, context, executemany):
+        started = getattr(context, "_query_start_time", None)
+        if started is None:
+            return
+        duration_ms = (time.perf_counter() - started) * 1000
+        if duration_ms >= threshold:
+            metrics.record_slow_query(statement, duration_ms)
+            slow_logger.warning("slow query %.1fms: %s", duration_ms, " ".join(statement.split())[:300])
+
+    event.listen(engine, "before_cursor_execute", before_cursor_execute)
+    event.listen(engine, "after_cursor_execute", after_cursor_execute)
+
+
+def init_error_reporting() -> bool:
+    """Initialise Sentry when a DSN is configured.
+
+    `sentry-sdk` was pinned in requirements.txt and never initialised, so every
+    exception on the deployed host was invisible. Returns whether it is active.
+    """
+    import os
+    dsn = (os.getenv("SENTRY_DSN") or "").strip()
+    if not dsn:
+        logging.getLogger("examproctor.sentry").info("[SENTRY] No SENTRY_DSN set; error reporting is off.")
+        return False
+    try:
+        import sentry_sdk
+        from sentry_sdk.integrations.fastapi import FastApiIntegration
+        from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
+
+        sentry_sdk.init(
+            dsn=dsn,
+            environment=os.getenv("ENVIRONMENT", "development"),
+            traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.1")),
+            send_default_pii=False,
+            integrations=[FastApiIntegration(), SqlalchemyIntegration()],
+        )
+        logging.getLogger("examproctor.sentry").info("[SENTRY] Error reporting enabled.")
+        return True
+    except Exception as exc:  # pragma: no cover - depends on the SDK
+        logging.getLogger("examproctor.sentry").warning("[SENTRY] Could not initialise: %s", exc)
+        return False

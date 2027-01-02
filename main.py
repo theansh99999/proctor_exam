@@ -90,14 +90,67 @@ async def lifespan(app: FastAPI):
     logger.info("[SHUTDOWN] ExamProctor shutting down gracefully.")
 
 
+def _truthy_env(name: str, default: bool = False) -> bool:
+    value = os.getenv(name)
+    if value is None or value == "":
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _allowed_hosts() -> list:
+    """Hosts TrustedHostMiddleware will answer for.
+
+    ALLOWED_HOSTS used to be parsed, printed by the config dump and then never
+    enforced, so Host-header poisoning was live (password-reset links and
+    absolute redirects are built from the request URL). A "*" entry disables the
+    middleware; in production the deployed host and *.onrender.com are allowed by
+    default so the check is on without extra configuration.
+    """
+    configured = [h.strip() for h in (os.getenv("ALLOWED_HOSTS") or "").split(",") if h.strip()]
+    if configured and configured != ["*"]:
+        return configured
+    if IS_PRODUCTION:
+        hosts = ["*.onrender.com", "localhost", "127.0.0.1", "testserver"]
+        base = (os.getenv("APP_BASE_URL") or "").strip()
+        if base:
+            from urllib.parse import urlparse
+            host = urlparse(base).hostname
+            if host and host not in hosts:
+                hosts.append(host)
+        return hosts
+    return ["*"]
+
+
+# The API schema is public by default in FastAPI. In production it is off: the
+# whole surface (including every internal route) was readable at /docs and
+# /openapi.json. ALLOW_DOCS=true re-enables it deliberately.
+_DOCS_ENABLED = (not IS_PRODUCTION) or _truthy_env("ALLOW_DOCS")
+
 app = FastAPI(
     title="ExamProctor Platform",
     description="Enterprise Multi-Purpose Assessment, Proctoring and Examination Monolith",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+    docs_url="/docs" if _DOCS_ENABLED else None,
+    redoc_url="/redoc" if _DOCS_ENABLED else None,
+    openapi_url="/openapi.json" if _DOCS_ENABLED else None,
 )
 
+# ── Observability wiring (logging, error reporting, slow queries) ─────────────
+from core.observability import configure_logging, init_error_reporting, install_slow_query_hook
+
+configure_logging()
+init_error_reporting()
+install_slow_query_hook()
+
 # ── Middlewares (Order of execution: LIFO for responses) ──────────────────────
+# 0. Trusted hosts: reject a forged Host header before anything else looks at it
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+_hosts = _allowed_hosts()
+if _hosts != ["*"]:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_hosts)
+
 # 1. Rate Limiting
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
