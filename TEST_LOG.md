@@ -3245,3 +3245,34 @@ CDN import (no ES module in the npm tarball); the other routers' broad excepts
 and the two large router files are untouched; super-admin MFA and self-service
 password reset are not built; there is no upload storage backend because
 uploads are read into memory and never written; the worker is still poll-based.
+
+
+---
+
+## Cycle 46 - the worker actually runs, and the queue is visible
+
+Found by the senior-developer pass, not by the audit: the background worker is
+a separate process and the live deployment never started one. Everything the
+worker drains - assignment email, result-release fan-outs above 100 candidates,
+bulk imports above the inline limit, the 24h/1h reminders, expired-session
+finalisation - was queued and never processed. The features were built and did
+nothing.
+
+- **In-process worker (test_phase86, 12 tests).** `WORKER_IN_PROCESS=true` runs
+  the same loop on a daemon thread inside the app, behind the same PostgreSQL
+  advisory lock as the standalone worker, so two processes can never both run
+  jobs. Off by default; the flag is never on inside the test suite. A failing
+  cycle logs and continues instead of killing the thread.
+- **The queue is observable.** `/metrics` gained `examproctor_jobs{kind,status}`
+  (read from the database at scrape time, so it is right whichever process runs
+  the worker) and `examproctor_worker_running`. `GET /admin/jobs` returns the
+  counts plus the newest jobs with status, progress and last error, restricted
+  to a super admin.
+- **Live verification.** WORKER_IN_PROCESS=true was set on the Render service,
+  and a real assignment email job was created and watched moving from queued to
+  done with its notifications written (evidence in the deploy record).
+
+Remaining: the worker still cannot run while a free instance is asleep, so a
+job queued at 3 AM is processed when the next request wakes the service. A paid
+worker service (or a cron that runs one cycle) is the durable answer and is a
+money decision for the owner.

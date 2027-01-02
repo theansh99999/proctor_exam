@@ -80,8 +80,23 @@ async def lifespan(app: FastAPI):
         logger.info("[STARTUP] Proctoring bus: %s", get_bus().health())
     except Exception as exc:
         logger.warning("[STARTUP_WARN] Could not start the proctoring bus: %s", exc)
+
+    # The worker drains the job queue (assignment email, result fan-outs, bulk
+    # imports, reminders). On a host with no worker process it never ran, so
+    # WORKER_IN_PROCESS=true starts the same loop here, guarded by the shared
+    # advisory lock so it cannot double-run with a standalone worker.
+    try:
+        from modules.background.inprocess import start_in_process_worker
+        start_in_process_worker()
+    except Exception as exc:
+        logger.warning("[STARTUP_WARN] Could not start the in-process worker: %s", exc)
     yield
     # Graceful shutdown
+    try:
+        from modules.background.inprocess import stop_in_process_worker
+        stop_in_process_worker()
+    except Exception:
+        pass
     try:
         from services.proctoring.bus import get_bus
         await get_bus().close()

@@ -312,6 +312,35 @@ def admin_results(
     )
 
 
+# ── Background jobs ───────────────────────────────────────────────────────────
+
+@router.get("/jobs")
+def admin_jobs(
+    request: Request,
+    limit: int = Query(25, ge=1, le=200),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_super_admin_api),
+):
+    """What the queue is doing: counts per status and the newest jobs.
+
+    A job that never moves used to be invisible: no page, no metric, and on the
+    hosted deployment no shell to look with. A super admin can see here whether
+    a bulk import or a fan-out is queued, running, failed - and why it failed.
+    """
+    from modules.background.inprocess import status as worker_status
+    from modules.background.jobs import job_counts, recent_jobs
+
+    counts = job_counts(db)
+    return {
+        "worker": worker_status(),
+        "counts": [
+            {"kind": kind, "status": status_value, "count": count}
+            for (kind, status_value), count in sorted(counts.items())
+        ],
+        "recent": recent_jobs(db, limit=limit),
+    }
+
+
 # ── Audit Trail ────────────────────────────────────────────────────────────────
 
 @router.get("/audit-logs", response_class=HTMLResponse)

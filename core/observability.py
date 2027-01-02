@@ -73,9 +73,57 @@ health_router = APIRouter(tags=["System Health & Observability"])
 
 @health_router.get("/metrics", include_in_schema=False)
 def metrics_endpoint():
-    """Prometheus text exposition. Per process; scrape every instance."""
+    """Prometheus text exposition. Per process; scrape every instance.
+
+    The job gauges are read from the database at scrape time rather than kept
+    in memory: the queue is shared state, and a gauge that only the worker
+    updates reads zero on a process that is not the worker.
+    """
     from fastapi.responses import PlainTextResponse
-    return PlainTextResponse(metrics.render_prometheus(), media_type="text/plain; version=0.0.4")
+    body = metrics.render_prometheus()
+    body += _job_metrics()
+    return PlainTextResponse(body, media_type="text/plain; version=0.0.4")
+
+
+def _job_metrics() -> str:
+    """examproctor_jobs{kind,status} and the worker's own state."""
+    lines = [
+        "# HELP examproctor_jobs Jobs in the queue by kind and status.",
+        "# TYPE examproctor_jobs gauge",
+    ]
+    try:
+        from database import SessionLocal, get_db
+        from modules.background.jobs import job_counts
+        from modules.background import inprocess
+
+        # A test (or a host that swaps the session) installs an override; use
+        # it, so the gauge reflects the database the app is actually using.
+        factory = SessionLocal
+        try:
+            import main as main_module
+            factory = main_module.app.dependency_overrides.get(get_db) or SessionLocal
+        except Exception:
+            pass
+        db = factory()
+        if not hasattr(db, "query"):
+            # A FastAPI-style generator dependency (the test override).
+            db = next(db)
+        try:
+            counts = job_counts(db)
+        finally:
+            try:
+                db.close()
+            except Exception:
+                pass
+        for (kind, status_value), count in sorted(counts.items()):
+            lines.append(f'examproctor_jobs{{kind="{kind}",status="{status_value}"}} {count}')
+        worker = inprocess.status()
+        lines.append("# HELP examproctor_worker_running 1 when this process runs the background worker.")
+        lines.append("# TYPE examproctor_worker_running gauge")
+        lines.append(f"examproctor_worker_running {1 if worker.get('running') else 0}")
+    except Exception as exc:  # metrics must never fail the scrape
+        lines.append(f"# job metrics unavailable: {type(exc).__name__}")
+    return "\n".join(lines) + "\n"
 
 
 @health_router.get("/health", status_code=status.HTTP_200_OK)

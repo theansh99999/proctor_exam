@@ -325,6 +325,17 @@ lists `/api/v1` only, and page sizes are capped at 200.
 `REFRESH_TOKEN_TTL_DAYS`) for a new pair. Replaying a refresh token that was
 already used revokes the whole session.
 
+**The worker can run inside the web process.** The worker is a separate
+process (`python worker.py`) and the free deployment never ran one, so
+assignment emails, result fan-outs, large bulk imports and the reminders were
+queued and never processed. `WORKER_IN_PROCESS=true` starts the same loop on a
+daemon thread inside the app, guarded by the same PostgreSQL advisory lock the
+standalone worker takes, so a second instance or a real worker cannot
+double-run it. Off by default; `WORKER_INTERVAL_SECONDS` sets the poll interval.
+The queue is now observable: `/metrics` carries `examproctor_jobs{kind,status}`
+and `examproctor_worker_running`, and `GET /admin/jobs` (super admin) lists the
+newest bulk-import and fan-out jobs with their status and last error.
+
 **Schema drift fails the build, not the first request.** `scripts/check_schema_drift.py`
 compares the ORM models with the migrated database and exits non-zero on a
 missing table or column. It is meant to run in CI right after
