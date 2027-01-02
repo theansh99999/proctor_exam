@@ -285,3 +285,36 @@ a:hover { text-decoration: underline; }
 }
 .empty-state .empty-title { font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
 .empty-state .empty-body { font-size: 13px; max-width: 46ch; margin: 0 auto 14px; }
+
+/* ── Buttons that escaped the system ────────────────────────────────────────
+   .btn-outline-info was a cyan pill next to an indigo one next to a solid one;
+   three treatments for three peers reads as three priorities. */
+.btn-outline-info, .btn-outline-warning, .btn-outline-success {
+  background: var(--surface) !important;
+  border-color: var(--line-strong) !important;
+  color: var(--ink) !important;
+}
+.btn-outline-info:hover, .btn-outline-warning:hover, .btn-outline-success:hover {
+  background: #f8fafc !important;
+  border-color: var(--ink-3) !important;
+}
+.btn-lg { padding: 10px 16px !important; font-size: 14px !important; border-radius: var(--radius-sm) !important; }
+.btn { gap: 6px; }
+
+/* ── Hero: keep the identity, drop the billboard ────────────────────────────
+   The gradient block was the whole first screen. It stays as a compact header:
+   badge, title, one line, actions on the same row. */
+.card[style*="linear-gradient"] {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+}
+.card[style*="linear-gradient"] .card-body { padding: 22px 24px !important; }
+.card[style*="linear-gradient"] .display-6,
+.card[style*="linear-gradient"] h1 { font-size: 22px !important; margin-bottom: 6px !important; }
+.card[style*="linear-gradient"] p { font-size: 13.5px !important; margin-bottom: 0 !important; }
+.card[style*="linear-gradient"] [style*="15rem"] { display: none !important; }
+
+/* ── Live status: red is for a problem, not for "this is happening" ───────── */
+.badge.bg-danger, .badge.text-bg-danger { background: var(--bad-weak) !important; color: var(--bad) !important; }
+.card h5.text-danger, .card .text-danger.fw-bold { color: var(--ink) !important; }
+.badge.bg-danger .bi, .badge.bg-danger i { color: var(--bad) !important; }

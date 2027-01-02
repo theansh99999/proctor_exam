@@ -9,20 +9,20 @@
     <div class="card-body p-md-5 p-4 position-relative z-1">
         <div class="row text-center text-lg-start align-items-center">
             <div class="col-lg-8 mb-4 mb-lg-0">
-                <span class="badge bg-primary text-white rounded-pill px-3 py-2 mb-3 fw-medium">Instructor Gateway</span>
+                <span class="badge rounded-pill mb-3">Instructor gateway</span>
                 <h1 class="fw-bold mb-3 text-body-emphasis display-6" style="letter-spacing: -0.5px;">Empower Your Classrooms</h1>
                 <p class="text-muted fs-5 mb-0" style="max-width: 600px;">
                     Smart proctoring and comprehensive analytics at your fingertips. Design interactive, cheat-proof exams and manage student cohorts flawlessly in seconds.
                 </p>
             </div>
             <div class="col-lg-5 d-flex flex-column flex-sm-row justify-content-lg-end justify-content-center gap-2">
-                <a href="/teacher/question-bank" class="btn btn-outline-info btn-lg shadow-sm fw-bold d-flex align-items-center justify-content-center" style="border-radius: 14px; padding: 1rem 1.25rem; font-size: 1rem;">
+                <a href="/teacher/question-bank" class="btn btn-outline-secondary d-flex align-items-center justify-content-center">
                     <span class="fs-5 me-2">{{ icon('book') }}</span> Question Bank
                 </a>
-                <a href="/teacher/assessments" class="btn btn-outline-primary btn-lg shadow-sm fw-bold d-flex align-items-center justify-content-center" style="border-radius: 14px; padding: 1rem 1.25rem; font-size: 1rem;">
+                <a href="/teacher/assessments" class="btn btn-outline-secondary d-flex align-items-center justify-content-center">
                     <span class="fs-5 me-2">{{ icon('clipboard') }}</span> Assessments
                 </a>
-                <a href="/teacher/exam-editor" class="btn btn-primary-custom btn-lg shadow fw-bold d-flex align-items-center justify-content-center" style="border-radius: 14px; padding: 1rem 1.5rem; font-size: 1rem; transition: transform 0.2s ease-in-out;">
+                <a href="/teacher/exam-editor" class="btn btn-primary d-flex align-items-center justify-content-center">
                     <span class="fs-5 me-2">{{ icon('sparkles') }}</span> Create Exam
                 </a>
             </div>
@@ -83,10 +83,10 @@
                     <div class="card-body p-4">
                         <div class="d-flex justify-content-between align-items-start mb-4">
                             <div>
-                                <h5 class="fw-bold text-danger mb-1">{{ item.exam.title }}</h5>
+                                <h5 class="fw-bold mb-1">{{ item.exam.title }}</h5>
                                 <p class="text-muted small mb-0 fw-medium">Group ID: {{ item.exam.group_id }} &bull; {% if item.exam.end_time %}Ends at {{ item.exam.end_time.strftime('%I:%M %p') }}{% else %}No deadline{% endif %}</p>
                             </div>
-                            <span class="badge bg-danger text-white fw-bold shadow-sm" style="font-size: 0.75rem;"><i class="bi bi-broadcast"></i> BROADCASTING</span>
+                            <span class="badge bg-success"><i class="bi bi-broadcast"></i> Live now</span>
                         </div>
                         <div class="row text-center mb-4">
                             <div class="col-6 border-end border-secondary border-opacity-25">
