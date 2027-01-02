@@ -123,7 +123,7 @@ def login_submit(
 
             request=request, name="auth/login.html",
 
-            context={"error": "Invalid email or password.", "csrf_token": new_csrf},
+            context={"error": "Invalid email or password.", "csrf_token": new_csrf, "email": email},
 
             status_code=200
 
@@ -171,7 +171,7 @@ def login_submit(
 
             request=request, name="auth/login.html",
 
-            context={"error": "Your account has been suspended or deactivated. Please contact support.", "csrf_token": new_csrf},
+            context={"error": "Your account has been suspended or deactivated. Please contact support.", "csrf_token": new_csrf, "email": email},
 
             status_code=200
 
@@ -482,7 +482,7 @@ def register_submit(
         new_csrf = csrf_module.generate_csrf_token(request)
         return templates.TemplateResponse(
             request=request, name="auth/register.html",
-            context={"error": too_long, "csrf_token": new_csrf},
+            context={"error": too_long, "csrf_token": new_csrf, "email": email, "name": name},
             status_code=200
         )
 
@@ -496,7 +496,7 @@ def register_submit(
 
             request=request, name="auth/register.html",
 
-            context={"error": "Password must be at least 8 characters long.", "csrf_token": new_csrf},
+            context={"error": "Password must be at least 8 characters long.", "csrf_token": new_csrf, "email": email, "name": name},
 
             status_code=200
 
@@ -516,7 +516,7 @@ def register_submit(
 
             request=request, name="auth/register.html",
 
-            context={"error": "Email is already registered.", "csrf_token": new_csrf},
+            context={"error": "Email is already registered.", "csrf_token": new_csrf, "email": email, "name": name},
 
             status_code=200
 

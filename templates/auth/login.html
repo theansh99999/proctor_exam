@@ -21,7 +21,7 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <div class="mb-3">
                     <label class="form-label form-label-sm fw-medium">Email address</label>
-                    <input type="email" name="email" class="form-control" required placeholder="name@example.com">
+                    <input type="email" name="email" class="form-control" required placeholder="name@example.com" value="{{ email or '' }}">
                 </div>
                 <div class="mb-4">
                     <label class="form-label form-label-sm fw-medium">Password</label>
