@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Request, Depends, status, Form, Response, Query, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from sqlalchemy.orm import Session
@@ -10,6 +12,8 @@ from core.rbac import  is_super_admin, get_dashboard_url
 from core.templates import templates
 from core.config import COOKIE_SECURE, COOKIE_SAMESITE
 from modules.admin.service import AdminService
+
+logger = logging.getLogger("examproctor.auth")
 
 router = APIRouter(tags=["UI Auth"])
 
@@ -107,7 +111,11 @@ def login_submit(
 
         except Exception:
 
-            pass
+            # Swallowed on purpose: the request must not fail because
+            # an audit row, a revocation or a session cleanup did. It is
+            # logged, so a security step that silently does nothing is at
+            # least visible in the log.
+            logger.debug("[AUTH] non-fatal failure ignored", exc_info=True)
 
         new_csrf = csrf_module.generate_csrf_token(request)
 
@@ -151,7 +159,11 @@ def login_submit(
 
         except Exception:
 
-            pass
+            # Swallowed on purpose: the request must not fail because
+            # an audit row, a revocation or a session cleanup did. It is
+            # logged, so a security step that silently does nothing is at
+            # least visible in the log.
+            logger.debug("[AUTH] non-fatal failure ignored", exc_info=True)
 
         new_csrf = csrf_module.generate_csrf_token(request)
 
@@ -199,7 +211,11 @@ def login_submit(
 
             except Exception:
 
-                pass
+                # Swallowed on purpose: the request must not fail because
+                # an audit row, a revocation or a session cleanup did. It is
+                # logged, so a security step that silently does nothing is at
+                # least visible in the log.
+                logger.debug("[AUTH] non-fatal failure ignored", exc_info=True)
 
             new_csrf = csrf_module.generate_csrf_token(request)
 
@@ -241,7 +257,11 @@ def login_submit(
 
     except Exception:
 
-        pass
+        # Swallowed on purpose: the request must not fail because
+        # an audit row, a revocation or a session cleanup did. It is
+        # logged, so a security step that silently does nothing is at
+        # least visible in the log.
+        logger.debug("[AUTH] non-fatal failure ignored", exc_info=True)
 
 
 
@@ -341,7 +361,11 @@ def refresh_session(request: Request, db: Session = Depends(database.get_db)):
 
         except Exception:
 
-            pass
+            # Swallowed on purpose: the request must not fail because
+            # an audit row, a revocation or a session cleanup did. It is
+            # logged, so a security step that silently does nothing is at
+            # least visible in the log.
+            logger.debug("[AUTH] non-fatal failure ignored", exc_info=True)
 
         raise HTTPException(status_code=401, detail="Refresh token already used; all sessions ended")
 
@@ -570,7 +594,11 @@ def logout(request: Request, db: Session = Depends(database.get_db)):
 
     except Exception:
 
-        pass
+        # Swallowed on purpose: the request must not fail because
+        # an audit row, a revocation or a session cleanup did. It is
+        # logged, so a security step that silently does nothing is at
+        # least visible in the log.
+        logger.debug("[AUTH] non-fatal failure ignored", exc_info=True)
 
     # Logout has to end the session, not just the cookie. The token stays
     # signed and valid until its exp, so its jti is denied for exactly that
@@ -594,7 +622,11 @@ def logout(request: Request, db: Session = Depends(database.get_db)):
 
     except Exception:
 
-        pass
+        # Swallowed on purpose: the request must not fail because
+        # an audit row, a revocation or a session cleanup did. It is
+        # logged, so a security step that silently does nothing is at
+        # least visible in the log.
+        logger.debug("[AUTH] non-fatal failure ignored", exc_info=True)
 
     try:
 
@@ -610,7 +642,11 @@ def logout(request: Request, db: Session = Depends(database.get_db)):
 
     except Exception:
 
-        pass
+        # Swallowed on purpose: the request must not fail because
+        # an audit row, a revocation or a session cleanup did. It is
+        # logged, so a security step that silently does nothing is at
+        # least visible in the log.
+        logger.debug("[AUTH] non-fatal failure ignored", exc_info=True)
 
     res = RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
 
@@ -764,7 +800,8 @@ def update_settings(
                 metadata={"email": current_user.email}
             )
         except Exception:
-            pass
+            # Swallowed on purpose: the notification is best effort.
+            logger.debug("[AUTH] non-fatal failure ignored", exc_info=True)
 
     if old_name != current_user.name:
         try:
@@ -778,7 +815,8 @@ def update_settings(
                 metadata={"email": current_user.email, "old_name": old_name, "new_name": current_user.name}
             )
         except Exception:
-            pass
+            # Swallowed on purpose: the notification is best effort.
+            logger.debug("[AUTH] non-fatal failure ignored", exc_info=True)
 
     db.commit()
     return RedirectResponse(url="/settings?msg=updated", status_code=302)

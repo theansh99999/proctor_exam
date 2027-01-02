@@ -302,8 +302,33 @@ token no longer travels in a URL (it was in Render's access log). The raw
 **Production surfaces are closed by default.** `/docs`, `/redoc` and
 `/openapi.json` are off in production (`ALLOW_DOCS=true` to enable), and
 `TrustedHostMiddleware` now enforces `ALLOWED_HOSTS` (it was parsed, printed by
-the config dump and never used). The CSP no longer allows cdnjs; `jsdelivr`
-stays because the proctoring page imports MediaPipe and TensorFlow.js from it.
+the config dump and never used).
+
+**Inline scripts are allowed by nonce, not by `'unsafe-inline'`.**
+`core/csp.py` mints a nonce per response, every inline `<script>` in the
+templates carries it, and `script-src` no longer offers `'unsafe-inline'` to
+script elements, so an injected `<script>` does not run. TensorFlow.js and
+coco-ssd are served from `/static/vendor/tfjs` instead of a CDN. Two gaps
+remain and are listed under Known open items: inline `onclick` attributes
+(`script-src-attr 'unsafe-inline'`), and the MediaPipe vision bundle, still
+imported from `cdn.jsdelivr.net`.
+
+**One JSON contract.** An unauthenticated JSON caller gets `401` with a body;
+a browser page still gets the `303` to `/login`. A create answers `201` with a
+`Location` header, a queued import answers `202` with its poll URL, and the
+unversioned `/api/...` handlers still serve but answer `Deprecation` and
+`Link: </api/v1/...>; rel="successor-version"` headers. The published schema
+lists `/api/v1` only, and page sizes are capped at 200.
+
+**Sessions are short-lived and refresh.** Access tokens live 30 minutes;
+`POST /auth/refresh` exchanges a single-use refresh token (14 days,
+`REFRESH_TOKEN_TTL_DAYS`) for a new pair. Replaying a refresh token that was
+already used revokes the whole session.
+
+**Schema drift fails the build, not the first request.** `scripts/check_schema_drift.py`
+compares the ORM models with the migrated database and exits non-zero on a
+missing table or column. CI applies the migrations to a fresh Postgres and then
+runs it.
 
 ---
 
@@ -383,32 +408,29 @@ seconds and when the tab becomes visible.
 
 These are real and known, not fixed in this pass:
 
-1. **CSP still allows `'unsafe-inline'`** on `script-src` because every page
-   inlines its script blocks, and `'unsafe-eval'` because the TensorFlow.js
-   build used for phone detection evaluates code (`CSP_ALLOW_UNSAFE_EVAL=false`
-   turns it off once that path changes). Fixing this needs a nonce pass over the
-   templates.
-2. **Assignment email still runs in a FastAPI `BackgroundTask`**, not the
-   worker's job queue, so a slow SMTP server still occupies a threadpool thread
-   (it now uses one connection for the whole cohort, with timeouts, and honours
-   `MOCK_EMAIL`).
-3. **Three API contracts remain**: `/api/...` in the page routers, `/api/v1/...`
-   in the modules, and page routes. Status codes are inconsistent (several
-   creates return 200), and `auth.require_auth` answers a JSON client with a 303
-   redirect instead of 401.
-4. **No refresh token.** Access tokens still live 120 minutes; revocation covers
-   the leak case but short-lived tokens with refresh would be better.
-5. **CSRF for the unauthenticated forms** is still derived from IP + User-Agent,
-   which is forgeable behind a shared proxy.
-6. **No drift check against the models.** The hand-written runner is now
-   transactional and locked, but there is no Alembic-style autogenerate or CI
-   schema-drift test.
-7. **174 broad `except Exception`** blocks, two 3,000-4,000 line routers, and
-   grading logic still imported by the worker from a router.
-8. **No MFA for super admin** and no self-service password reset (deliberate, but
+1. **CSP covers script elements, not script attributes.** All 30 inline
+   `<script>` blocks are nonced, but 72 inline `onclick`/`onchange` attributes
+   are still allowed through `script-src-attr 'unsafe-inline'`; a nonce cannot
+   cover an attribute, so each one has to move to an event listener. The
+   MediaPipe face-detection bundle is still imported from `cdn.jsdelivr.net`
+   (its npm tarball ships a CommonJS bundle, not the ES module the page
+   imports), so that origin stays in `script-src`. `'unsafe-eval'` stays on for
+   TensorFlow.js (`CSP_ALLOW_UNSAFE_EVAL=false` turns it off).
+2. **Broad `except Exception` blocks.** The auth router's 10 swallowing blocks
+   now log at debug level and a re-raise was left alone; the rest of the 174
+   (routers, modules) are unchanged. The two large routers
+   (`teacher_r.py`, `student_r.py`) are still single files, and the worker
+   still imports grading logic from a router.
+3. **No MFA for super admin** and no self-service password reset (deliberate, but
    it means every forgotten password is an admin ticket).
-9. **The worker is poll-based** with no dead-letter path; job latency is bounded
+4. **The worker is poll-based** with no dead-letter path; job latency is bounded
    by the poll interval.
+5. **Uploads are in-memory.** CSV/question imports read the file into memory and
+   nothing is written to disk, so there is no storage backend to swap for S3
+   yet. Adding one is a new feature, not a switch.
+6. **`proctoring_events` and `proctoring_sessions` are not in the ORM models**
+   (they belong to the proctoring service's own metadata), so the drift check
+   reports them as notes rather than failures.
 
 ---
 

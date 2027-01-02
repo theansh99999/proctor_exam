@@ -3200,3 +3200,46 @@ SELECT id FROM audit_logs WHERE organization_id = <id> ORDER BY created_at DESC 
 
 If the plan still shows the single-column index with several organizations
 present, the statistics are stale: `ANALYZE audit_logs;` and re-check.
+
+---
+
+## Cycle 45 - the second audit pass: contract, CSP nonce, drift check
+
+The 2027-01-02 audit left 13 weaknesses after the first pass. This cycle takes
+the first five of them, in the order the user asked for.
+
+- **CSRF and per-user limits (test_phase77, test_phase78).** A login token is
+  bound to a random `csrf_seed` cookie (double submit), and autosave, flag
+  ingest and proctoring events carry per-user budgets instead of per-IP ones.
+  Access tokens live 30 minutes; `POST /auth/refresh` rotates a single-use
+  refresh token and a replay kills the session.
+- **Assignment email as a job (test_phase79).** `POST /teacher/api/create_exam`
+  enqueues an `assignment_email` fan-out job in 50-recipient chunks instead of
+  holding a request thread open on SMTP.
+- **ENVIRONMENT=production on the live service.** Render masks the SECRET_KEY
+  value, so the app's own boot gate decided: the deploy succeeded, which proves
+  the key is not one of the five known defaults and is at least 32 characters.
+  Verified live afterwards: `/health` ok, `/health/ready` ready, `/docs`,
+  `/redoc` and `/openapi.json` 404, `/metrics` live.
+- **One API contract (test_phase80).** `require_auth` answers a JSON caller
+  with 401 and keeps the 303 for a page; create answers 201 with `Location`; a
+  queued bulk import answers 202 with its poll URL; legacy `/api/...` paths
+  carry `Deprecation` and `Link` headers; the published schema is `/api/v1`
+  only; `page_size` is capped at 200. Three older tests that asserted the old
+  200 on create now assert 201.
+- **CSP nonce and a local TensorFlow.js (test_phase81).** A nonce per response,
+  carried by all 30 inline script blocks; `script-src` drops `'unsafe-inline'`
+  for script elements; tfjs and coco-ssd are served from `/static/vendor/tfjs`.
+- **Schema drift check (test_phase82).** `scripts/check_schema_drift.py`
+  compares the models with a database and fails on a missing table or column.
+  Run against the migrated staging Postgres it reports "Schema matches the
+  models"; CI now applies the migrations and runs it.
+- **Auth except visibility (test_phase83).** The 10 swallowing broad excepts in
+  `routers/auth_r.py` log at debug level; the one that re-raises was left alone.
+
+Remaining from the audit list, with the reason: inline handler attributes are
+still allowed by CSP (72 of them, each needs a listener); MediaPipe is still a
+CDN import (no ES module in the npm tarball); the other routers' broad excepts
+and the two large router files are untouched; super-admin MFA and self-service
+password reset are not built; there is no upload storage backend because
+uploads are read into memory and never written; the worker is still poll-based.
