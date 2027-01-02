@@ -109,7 +109,7 @@ def _allowed_hosts() -> list:
     configured = [h.strip() for h in (os.getenv("ALLOWED_HOSTS") or "").split(",") if h.strip()]
     if configured and configured != ["*"]:
         return configured
-    if IS_PRODUCTION:
+    if _IS_DEPLOYED:
         hosts = ["*.onrender.com", "localhost", "127.0.0.1", "testserver"]
         base = (os.getenv("APP_BASE_URL") or "").strip()
         if base:
@@ -121,10 +121,16 @@ def _allowed_hosts() -> list:
     return ["*"]
 
 
-# The API schema is public by default in FastAPI. In production it is off: the
-# whole surface (including every internal route) was readable at /docs and
+# The API schema is public by default in FastAPI. On a deployed host it is off:
+# the whole surface (including every internal route) was readable at /docs and
 # /openapi.json. ALLOW_DOCS=true re-enables it deliberately.
-_DOCS_ENABLED = (not IS_PRODUCTION) or _truthy_env("ALLOW_DOCS")
+#
+# "Deployed" is not the same as ENVIRONMENT=production: the live Render service
+# runs with only DATABASE_URL and SECRET_KEY set, so ENVIRONMENT defaults to
+# development there. Render marks its own services with RENDER=true, which is a
+# reliable signal that this is not a laptop.
+_IS_DEPLOYED = IS_PRODUCTION or _truthy_env("RENDER") or bool(os.getenv("RENDER_SERVICE_ID"))
+_DOCS_ENABLED = (not _IS_DEPLOYED) or _truthy_env("ALLOW_DOCS")
 
 app = FastAPI(
     title="ExamProctor Platform",

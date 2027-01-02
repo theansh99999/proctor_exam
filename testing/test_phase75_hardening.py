@@ -74,7 +74,9 @@ class DocsAndHostTests(unittest.TestCase):
         source = open("main.py").read()
         self.assertIn('docs_url="/docs" if _DOCS_ENABLED else None', source)
         self.assertIn('openapi_url="/openapi.json" if _DOCS_ENABLED else None', source)
-        self.assertIn("_DOCS_ENABLED = (not IS_PRODUCTION)", source)
+        self.assertIn("_DOCS_ENABLED = (not _IS_DEPLOYED)", source)
+        self.assertIn('_truthy_env("RENDER")', source,
+                      "a deployed host must be detected even when ENVIRONMENT is unset")
 
     def test_trusted_host_is_wired_to_allowed_hosts(self):
         source = open("main.py").read()
@@ -83,7 +85,7 @@ class DocsAndHostTests(unittest.TestCase):
 
     def test_allowed_hosts_defaults_to_everything_in_development(self):
         with mock.patch.dict(os.environ, {"ALLOWED_HOSTS": ""}, clear=False):
-            with mock.patch.object(main, "IS_PRODUCTION", False):
+            with mock.patch.object(main, "_IS_DEPLOYED", False):
                 self.assertEqual(main._allowed_hosts(), ["*"])
 
     def test_allowed_hosts_uses_the_configured_list(self):
@@ -92,7 +94,7 @@ class DocsAndHostTests(unittest.TestCase):
 
     def test_production_gets_the_deployed_host_by_default(self):
         with mock.patch.dict(os.environ, {"ALLOWED_HOSTS": "", "APP_BASE_URL": "https://exam.example.com"}, clear=False):
-            with mock.patch.object(main, "IS_PRODUCTION", True):
+            with mock.patch.object(main, "_IS_DEPLOYED", True):
                 hosts = main._allowed_hosts()
         self.assertIn("*.onrender.com", hosts)
         self.assertIn("exam.example.com", hosts)
