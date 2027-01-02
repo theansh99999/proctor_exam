@@ -1215,6 +1215,9 @@ class AdminService:
             new_password = "".join(secrets.choice(chars) for _ in range(12))
 
         user.password_hash = auth.get_password_hash(new_password)
+        # A reset must end every session the old password opened: the tokens
+        # carry the version they were minted with, so raising it rejects them.
+        user.token_version = (getattr(user, "token_version", 0) or 0) + 1
         db.commit()
 
         # Audit log (NEVER include new_password or hash!)

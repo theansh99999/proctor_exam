@@ -1,6 +1,7 @@
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from datetime import datetime, timedelta, timezone
+import uuid
 from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
@@ -52,14 +53,36 @@ def get_password_hash(password):
     return pwd_context.hash(password)
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None):
+    """Mint a token that can be revoked.
+
+    `jti` gives logout something to deny, and `ver` binds the token to the
+    user's revocation counter, so raising users.token_version invalidates every
+    token minted before it (password change, role change, sign out everywhere).
+    """
     to_encode = data.copy()
+    now = datetime.now(timezone.utc)
     if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
+        expire = now + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=15)
-    to_encode.update({"exp": expire})
+        expire = now + timedelta(minutes=15)
+    to_encode.setdefault("ver", 0)
+    to_encode.update({"exp": expire, "iat": now, "jti": uuid.uuid4().hex})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
+
+def decode_token_claims(token: str) -> dict | None:
+    """Decode a token without raising: logout needs its jti and exp."""
+    try:
+        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        return None
+
+
+def is_token_revoked(payload: dict) -> bool:
+    """True when the token's jti is on the denylist."""
+    from core import token_revocation
+    return token_revocation.is_revoked(payload.get("jti") or "")
+
 
 def get_current_user_from_token(token: str, db: Session):
     credentials_exception = HTTPException(
@@ -84,6 +107,12 @@ def get_current_user_from_token(token: str, db: Session):
     if getattr(user, "is_suspended", False) or not getattr(user, "is_active", True):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail="This account is suspended or inactive.")
+    # Revocation, per session and per user (see core/token_revocation.py).
+    if is_token_revoked(payload):
+        raise credentials_exception
+    token_version = payload.get("ver", 0)
+    if token_version != (getattr(user, "token_version", 0) or 0):
+        raise credentials_exception
     return user
 
 def get_current_user_api(token: str = Depends(oauth2_scheme), db: Session = Depends(database.get_db)):

@@ -249,7 +249,23 @@ def login_submit(
 
     access_token = auth.create_access_token(
 
-        data={"sub": user.email, "role": user.role}, expires_delta=access_token_expires
+        data={
+
+            "sub": user.email,
+
+            "role": user.role,
+
+            # The revocation counter this token is valid against. Raising
+
+            # users.token_version invalidates it (password change, sign out
+
+            # everywhere).
+
+            "ver": getattr(user, "token_version", 0) or 0,
+
+        },
+
+        expires_delta=access_token_expires
 
     )
 
@@ -462,6 +478,30 @@ def logout(request: Request, db: Session = Depends(database.get_db)):
                 metadata={"email": user.email}
 
             )
+
+    except Exception:
+
+        pass
+
+    # Logout has to end the session, not just the cookie. The token stays
+    # signed and valid until its exp, so its jti is denied for exactly that
+    # long: a copy in the browser history, a proxy log or a stolen cookie is
+    # useless afterwards.
+    try:
+
+        raw = request.cookies.get("access_token") or ""
+
+        if raw.startswith("Bearer "):
+
+            raw = raw.split(" ", 1)[1]
+
+        claims = auth.decode_token_claims(raw) if raw else None
+
+        if claims and claims.get("jti"):
+
+            from core import token_revocation
+
+            token_revocation.revoke_token(claims["jti"], float(claims.get("exp") or 0))
 
     except Exception:
 
