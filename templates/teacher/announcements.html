@@ -146,7 +146,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
 const groupsData = {{ groups_json|script_json|safe }};
 const examsData = {{ exams_json|script_json|safe }};
 
@@ -175,7 +175,7 @@ function handleTargetTypeChange() {
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce() }}">
     // A large announcement is delivered by the worker; follow it until it is
     // done so the row shows "SENDING 400 / 10,250" rather than a stale badge.
     async function pollAnnouncement(announcementId, badge, progress) {

@@ -45,7 +45,7 @@
         {% endif %}
     </div>
 </div>
-<script>
+<script nonce="{{ csp_nonce() }}">
     const snFailedIds = {{ sn.failed_ids | tojson }};
 
     async function retryServiceNowExport() {
@@ -353,7 +353,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce() }}">
     async function syncToServiceNow() {
         const button = document.getElementById('servicenow-sync-btn');
         const status = document.getElementById('servicenow-status');
@@ -386,7 +386,7 @@
 </script>
 {% if total_submissions > 0 %}
 <script src="/static/vendor/chartjs/chart.umd.min.js"></script>
-<script>
+<script nonce="{{ csp_nonce() }}">
     const passCount = {{ total_passed }};
     const failCount = {{ total_failed }};
 

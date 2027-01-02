@@ -214,7 +214,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce() }}">
     // Follow the result-release fan-out until it finishes. Nothing is shown
     // when no release has happened for this assessment.
     async function pollReleaseFanout() {
@@ -263,7 +263,7 @@
         }
     });
 </script>
-<script>
+<script nonce="{{ csp_nonce() }}">
     const examId = {{ exam.id }};
     // Use wss:// on HTTPS pages (ws:// is blocked as mixed content)
     const wsProtocol = window.location.protocol === 'https:' ? 'wss' : 'ws';

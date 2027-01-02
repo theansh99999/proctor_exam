@@ -73,7 +73,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce() }}">
     // Palette navigation
     const paletteBtns = document.querySelectorAll('.palette-btn');
     const optionRadios = document.querySelectorAll('.q-option');

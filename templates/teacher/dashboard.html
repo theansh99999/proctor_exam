@@ -508,7 +508,7 @@
 
 {% block scripts %}
 <script src="/static/vendor/chartjs/chart.umd.min.js"></script>
-<script>
+<script nonce="{{ csp_nonce() }}">
     // Live Alerts WebSocket
     // Use wss:// on HTTPS pages (ws:// is blocked as mixed content)
     const wsProtocol = window.location.protocol === 'https:' ? 'wss' : 'ws';

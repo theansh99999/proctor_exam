@@ -154,7 +154,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce() }}">
     function applyFilters() {
         const searchVal = document.getElementById('examSearchInput').value.toLowerCase().trim();
         const statusVal = document.getElementById('statusFilter').value;

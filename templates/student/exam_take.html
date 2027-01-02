@@ -1071,7 +1071,7 @@
      never depend on a CDN at load time - a blocked or slow jsDelivr used to leave
      the whole page inert: no timer, no autosave, no submit. The face detector is
      imported on demand inside initializeVision() instead. -->
-<script>
+<script nonce="{{ csp_nonce() }}">
 
     let FaceDetector = null;
     let FilesetResolver = null;
@@ -1607,8 +1607,11 @@
         if (!POLICY_PHONE_DETECTION) return;
         try {
             if (!window.cocoSsd) {
-                await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js');
-                await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+                // Served from /static: a proctoring page must not depend on a
+                // CDN staying up, and a third-party origin in script-src is one
+                // more place an injected script could come from.
+                await loadScript('/static/vendor/tfjs/tf.min.js');
+                await loadScript('/static/vendor/tfjs/coco-ssd.min.js');
             }
             phoneModel = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
             console.log('[PROCTORING] Phone detection ready');
@@ -3175,7 +3178,7 @@
 
 <!-- Regular script for global functions -->
 
-<script>
+<script nonce="{{ csp_nonce() }}">
 
     // System Check Variables
 

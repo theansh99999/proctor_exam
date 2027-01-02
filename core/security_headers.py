@@ -42,37 +42,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         if IS_PRODUCTION:
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
 
-        # 6. Content Security Policy.
-        #
-        # What changed and why:
-        # - cdnjs.cloudflare.com is gone: Bootstrap and Chart.js are vendored
-        #   under static/vendor, so nothing loaded from it.
-        # - cdn.jsdelivr.net stays: the proctoring page dynamically imports
-        #   MediaPipe tasks-vision and TensorFlow.js/coco-ssd from it at run time.
-        # - 'unsafe-inline' on script-src stays for now: every page inlines its
-        #   script blocks, so removing it needs a nonce pass over the templates.
-        #   It is listed as a remaining weakness rather than silently dropped.
-        # - 'unsafe-eval' is opt-in (CSP_ALLOW_UNSAFE_EVAL, default on) because
-        #   the TensorFlow.js build used for phone detection evaluates code.
-        #   Set it to false once that path is replaced or bundled locally.
-        allow_eval = (os.getenv("CSP_ALLOW_UNSAFE_EVAL", "true") or "").strip().lower() in ("1", "true", "yes", "on")
-        script_src = "script-src 'self' 'unsafe-inline'"
-        if allow_eval:
-            script_src += " 'unsafe-eval'"
-        script_src += " https://cdn.jsdelivr.net"
-
-        csp_directives = [
-            "default-src 'self'",
-            script_src,
-            # Google Fonts is still loaded by base.html for the Inter face; it
-            # moves out when the font is self-hosted.
-            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com",
-            "font-src 'self' data: https://fonts.gstatic.com",
-            "img-src 'self' data: blob: https:",
-            "connect-src 'self' ws: wss: https:",
-            "media-src 'self' blob: mediastream: data:",
-            "frame-ancestors 'self'"
-        ]
-        response.headers["Content-Security-Policy"] = "; ".join(csp_directives)
+        # 6. Content Security Policy lives in core/csp.py: it needs a fresh
+        # nonce per response, and a BaseHTTPMiddleware cannot hand a
+        # contextvar to the endpoint that renders the page.
 
         return response

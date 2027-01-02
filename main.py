@@ -191,6 +191,11 @@ app.add_middleware(CSRFMiddleware)
 from core.api_contract import LegacyAPIDeprecationMiddleware
 app.add_middleware(LegacyAPIDeprecationMiddleware)
 
+# 8. CSP nonce: a fresh nonce per response, so inline <script> blocks are
+#    allowed by nonce instead of by 'unsafe-inline'.
+from core.csp import CSPNonceMiddleware
+app.add_middleware(CSPNonceMiddleware)
+
 # ── Health & Observability Router ─────────────────────────────────────────────
 app.include_router(health_router)
 

@@ -190,7 +190,7 @@
 </div>
 {% endif %}
 
-<script>
+<script nonce="{{ csp_nonce() }}">
 async function updateOrgStatus(orgId, action) {
     const reason = prompt(`Enter reason for ${action}:`) || "";
     try {

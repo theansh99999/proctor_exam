@@ -108,7 +108,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
     async function submitBulkStudents() {
         const fileInput = document.getElementById('bulkStudentsFile');
         const csvInput = document.getElementById('bulkStudentsCsv');

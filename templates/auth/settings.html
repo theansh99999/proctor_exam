@@ -59,7 +59,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce() }}">
     const urlParams = new URLSearchParams(window.location.search);
     if(urlParams.get('msg') === 'updated') {
         const toastHTML = `

@@ -169,7 +169,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
     const exportFailedIds = {{ sync_state.failed_ids | tojson }};
 
     async function retryExport(button) {

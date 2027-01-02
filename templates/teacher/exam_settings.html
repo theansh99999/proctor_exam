@@ -170,7 +170,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce() }}">
     let questions = {{ questions_json|script_json|safe }};
 
     function addQuestion() {

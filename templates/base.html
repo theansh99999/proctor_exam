@@ -15,7 +15,7 @@
     <!-- CSRF: every same-origin state-changing fetch carries the token, so the
          JSON endpoints can require it even when the request authenticates by
          the session cookie. -->
-    <script>
+    <script nonce="{{ csp_nonce() }}">
         (function () {
             const meta = document.querySelector('meta[name="csrf-token"]');
             const token = meta ? meta.getAttribute('content') : '';
@@ -59,7 +59,7 @@
     </script>
 
     <!-- Theme Switch Script -->
-    <script>
+    <script nonce="{{ csp_nonce() }}">
         const storedTheme = localStorage.getItem('theme');
         const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
         const currentTheme = storedTheme || (systemDark ? 'dark' : 'light');
@@ -224,7 +224,7 @@
     <!-- Bootstrap JS -->
     <script src="/static/vendor/bootstrap/bootstrap.bundle.min.js"></script>
 
-    <script>
+    <script nonce="{{ csp_nonce() }}">
         const themeToggleBtn = document.getElementById('themeToggle');
         if (themeToggleBtn) {
             themeToggleBtn.addEventListener('click', () => {
@@ -239,7 +239,7 @@
     {% block scripts %}{% endblock %}
 
     {% if user and user.role == 'student' %}
-    <script>
+    <script nonce="{{ csp_nonce() }}">
                 // Icons arrive as names, so the dropdown never depends on an
                 // emoji font: the same inline SVG the rest of the UI uses.
                 const NOTIF_ICONS = {

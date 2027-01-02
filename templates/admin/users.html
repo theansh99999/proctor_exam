@@ -281,7 +281,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
 async function promptRoleChange(userId, currentRole) {
     const newRole = prompt("Enter new role (candidate, examiner, hr, org_admin):", currentRole);
     if (!newRole || newRole === currentRole) return;

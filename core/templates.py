@@ -54,4 +54,9 @@ templates.env.globals["get_role_display_name"] = get_role_display_name
 # through one helper so a template never mixes the two.
 templates.env.globals["to_utc"] = to_utc
 templates.env.globals["csrf_token_for_request"] = csrf_token_for_request
+
+# CSP nonce: every inline <script> carries it, so the policy can drop
+# 'unsafe-inline' for script elements.
+from core.csp import csp_nonce
+templates.env.globals["csp_nonce"] = csp_nonce
 templates.env.filters["script_json"] = script_json
