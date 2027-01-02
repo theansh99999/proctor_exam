@@ -3106,6 +3106,47 @@
 
 
 
+    // Server drift correction. The countdown is local; this asks the server
+    // for its clock and deadline every 60 seconds and whenever the candidate
+    // comes back to the tab, so a laptop that slept or a tab left in the
+    // background cannot show a stale remaining time. It hits the light timer
+    // endpoint (two queries), not the full state endpoint.
+    let serverClockSkewMs = 0;
+
+    async function refreshTimerFromServer() {
+        try {
+            const res = await fetch(`/student/api/exam/{{ exam.id }}/timer`);
+            if (!res.ok) return;
+            const state = await res.json();
+            if (state.status === 'submitted' || state.status === 'expired') {
+                if (state.status === 'expired') {
+                    alert('Exam time limit has expired. Submitting...');
+                }
+                forceSubmitExam();
+                return;
+            }
+            if (!state.deadline) return;
+            serverClockSkewMs = new Date(state.server_time).getTime() - Date.now();
+            const deadlineMs = new Date(state.deadline).getTime() + serverClockSkewMs;
+            const remaining = Math.max(0, Math.round((deadlineMs - Date.now()) / 1000));
+            if (remaining <= 0) {
+                forceSubmitExam();
+                return;
+            }
+            // Re-anchor the local countdown to the server's remaining time.
+            if (!isPerQuestion && typeof startOverallTimer === 'function') {
+                startOverallTimer(remaining);
+            }
+        } catch (e) {
+            // A failed correction is not fatal: the local countdown keeps running.
+        }
+    }
+
+    setInterval(refreshTimerFromServer, 60000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) refreshTimerFromServer();
+    });
+
     function startTimerFallback() {
 
         if (!isPerQuestion) {

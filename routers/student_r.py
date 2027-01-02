@@ -1861,6 +1861,74 @@ class NextQuestionRequest(BaseModel):
 
 
 
+@router.get("/api/exam/{exam_id}/timer")
+
+def get_exam_timer_light(
+
+    exam_id: int,
+
+    db: Session = Depends(database.get_db),
+
+    current_user: models.User = Depends(auth.require_student_api)
+
+):
+
+    """The timer, and nothing else.
+
+    The countdown runs in the browser; this endpoint exists so the browser can
+    correct its clock against the server. It reads one session row (plus the
+    exam row) and never loads the question set, so a poll costs two queries
+    instead of four plus the whole paper. `server_time` is what the client uses
+    to measure its own drift.
+    """
+
+    exam = db.query(models.Exam).filter(models.Exam.id == exam_id).first()
+
+    if not exam:
+
+        raise HTTPException(status_code=404, detail="Exam not found")
+
+    exam_session = db.query(models.ExamSession).filter(
+
+        models.ExamSession.exam_id == exam_id,
+
+        models.ExamSession.student_id == current_user.id
+
+    ).order_by(models.ExamSession.attempt_number.desc()).first()
+
+    now = utc_now()
+
+    if exam_session is None:
+
+        return {"status": "not_started", "server_time": to_utc_iso(now), "deadline": None,
+
+                "remaining_seconds": None, "timer_type": exam.timer_type}
+
+    if exam_session.status != "in_progress":
+
+        return {"status": "submitted", "server_time": to_utc_iso(now), "deadline": None,
+
+                "remaining_seconds": 0, "timer_type": exam.timer_type}
+
+    deadline = exam_session.overall_deadline or exam.end_time
+
+    remaining = max(0, int((to_utc(deadline) - now).total_seconds())) if deadline else None
+
+    return {
+
+        "status": "expired" if remaining == 0 else "active",
+
+        "server_time": to_utc_iso(now),
+
+        "deadline": to_utc_iso(deadline) if deadline else None,
+
+        "remaining_seconds": remaining,
+
+        "timer_type": exam.timer_type,
+
+    }
+
+
 @router.get("/api/exam/{exam_id}/timer_state")
 
 def get_exam_timer_state(
