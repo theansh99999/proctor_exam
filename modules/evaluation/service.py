@@ -24,6 +24,7 @@ from fastapi import HTTPException
 
 
 import models
+from core.submissions import submission_for_attempt
 
 from time_utils import utc_now, to_utc_iso
 from core.rbac import require_org_access
@@ -343,13 +344,11 @@ class EvaluationService:
 
         }
 
-        submission = db.query(models.Submission).filter_by(
+        submission = submission_for_attempt(
 
-            exam_id=exam.id,
+            db, exam.id, student.id, getattr(exam_session, "attempt_number", 1)
 
-            student_id=student.id
-
-        ).first()
+        )
 
         return exam, student, questions, saved_qs, existing_answers, submission
 

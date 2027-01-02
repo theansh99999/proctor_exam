@@ -10,6 +10,7 @@ from core.templates import templates
 from modules.assessments.service import AssessmentService
 from modules.assessments.schemas import AssessmentOut
 from modules.questions.service import QuestionBankService
+from core.submissions import latest_submission
 from core.rbac import normalize_role, PlatformRole, can_access_org
 
 router = APIRouter(prefix="/teacher", tags=["Teacher Dashboard"])
@@ -1405,10 +1406,11 @@ def view_student_profile(
 
             models.Submission.exam_id.in_(exam_ids)
 
-        ).all()
+        ).order_by(models.Submission.attempt_number.asc()).all()
 
 
 
+    # Ascending attempt order means the latest attempt wins the key.
     sub_map = {s.exam_id: s for s in submissions}
 
     # One query for every exam's questions and one for every answer, instead of
@@ -2533,13 +2535,7 @@ def view_student_report(exam_id: int, student_id: int, request: Request, db: Ses
 
 
 
-    submission = db.query(models.Submission).filter(
-
-        models.Submission.exam_id == exam_id,
-
-        models.Submission.student_id == student_id
-
-    ).first()
+    submission = latest_submission(db, exam_id, student_id)
 
     if not submission:
 

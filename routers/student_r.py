@@ -743,7 +743,9 @@ def finalize_exam_session(
 
             models.Submission.exam_id == exam.id,
 
-            models.Submission.student_id == student.id
+            models.Submission.student_id == student.id,
+
+            models.Submission.attempt_number == (exam_session.attempt_number or 1)
 
         ).first()
 
@@ -801,11 +803,18 @@ def finalize_exam_session(
 
     # Submission record
 
+    # One submission per attempt: a retake writes a new row and leaves the
+    # first attempt intact as evidence.
+
+    attempt_number = exam_session.attempt_number or 1
+
     existing_sub = db.query(models.Submission).filter(
 
         models.Submission.exam_id == exam.id,
 
-        models.Submission.student_id == student.id
+        models.Submission.student_id == student.id,
+
+        models.Submission.attempt_number == attempt_number
 
     ).first()
 
@@ -826,6 +835,8 @@ def finalize_exam_session(
             exam_id=exam.id,
 
             student_id=student.id,
+
+            attempt_number=attempt_number,
 
             score=total_score,
 

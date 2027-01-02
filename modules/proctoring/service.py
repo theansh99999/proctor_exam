@@ -32,6 +32,7 @@ from fastapi import HTTPException
 
 
 import models
+from core.submissions import latest_submission
 
 from time_utils import utc_now, to_utc, to_utc_iso
 
@@ -539,7 +540,7 @@ class ProctoringService:
 
         # Check if already submitted
 
-        sub = db.query(models.Submission).filter_by(exam_id=exam.id, student_id=candidate.id).first()
+        sub = latest_submission(db, exam.id, candidate.id)
 
         if sub:
 
