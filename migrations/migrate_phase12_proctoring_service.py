@@ -30,7 +30,9 @@ TABLES = (ProctoringSession.__table__, ProctoringEvent.__table__)
 def upgrade(bind=None) -> dict:
     from database import engine as default_engine
 
-    engine = bind or default_engine
+    # The runner hands a session/transaction target; DDL and reflection want
+    # the underlying connection.
+    engine = bind.get_bind() if hasattr(bind, "get_bind") else (bind or default_engine)
     inspector = inspect(engine)
     existing = set(inspector.get_table_names())
     created = []
@@ -44,7 +46,9 @@ def upgrade(bind=None) -> dict:
 def downgrade(bind=None) -> dict:
     from database import engine as default_engine
 
-    engine = bind or default_engine
+    # The runner hands a session/transaction target; DDL and reflection want
+    # the underlying connection.
+    engine = bind.get_bind() if hasattr(bind, "get_bind") else (bind or default_engine)
     inspector = inspect(engine)
     existing = set(inspector.get_table_names())
     dropped = []

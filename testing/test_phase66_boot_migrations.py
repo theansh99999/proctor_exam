@@ -56,16 +56,35 @@ class BootMigrationTests(unittest.TestCase):
         self.assertEqual(first, self._applied())
         self.assertEqual(len(run_migrations.MIGRATION_STEPS), len(first))
 
-    def test_boot_migrations_are_not_gated_on_production(self):
-        """A production boot must reach bootstrap_schema, not skip it."""
+    def test_boot_migrations_run_in_the_lifespan_not_at_import(self):
+        """The schema is applied once per deploy, in the lifespan, not on import.
+
+        Import time is where every worker raced the same migration list and
+        where a failure was logged and ignored. The boot step must live in the
+        lifespan and must not be gated on production.
+        """
         src = inspect.getsource(main)
-        boot = src.split("# Schema at boot.", 1)[1].split("@asynccontextmanager", 1)[0]
-        self.assertIn("bootstrap_schema(engine)", boot)
+        import_block = src.split("@asynccontextmanager", 1)[0]
+        self.assertNotIn("bootstrap_schema(engine)", import_block)
+        self.assertNotIn("run_migrations", import_block)
+
+        lifespan = src.split("async def lifespan", 1)[1].split("@asynccontextmanager", 1)[0]
+        self.assertIn("run_migrations.ensure_schema(engine)", lifespan)
         # the only condition allowed to skip the call is TESTING
-        self.assertNotIn("IS_PRODUCTION and", boot)
-        self.assertNotIn("not IS_PRODUCTION:", boot.split("bootstrap_schema")[0].replace(
-            "if not IS_PRODUCTION:", ""))
-        self.assertIn('if not os.getenv("TESTING", ""):', boot)
+        self.assertIn('if not os.getenv("TESTING", ""):', lifespan)
+        self.assertNotIn("IS_PRODUCTION and", lifespan)
+
+    def test_a_failed_step_fails_the_boot(self):
+        """ensure_schema() must raise, not warn: a half-migrated schema must not serve."""
+        original = run_migrations.MIGRATION_STEPS
+        run_migrations.MIGRATION_STEPS = original + [
+            ("phase_99_broken", "testing.test_phase67_migration_safety", "deliberately broken step"),
+        ]
+        try:
+            with self.assertRaises(run_migrations.MigrationError):
+                run_migrations.ensure_schema(self.engine)
+        finally:
+            run_migrations.MIGRATION_STEPS = original
 
     def test_upgrade_functions_are_additive(self):
         """No migration step may drop or truncate in its upgrade path."""

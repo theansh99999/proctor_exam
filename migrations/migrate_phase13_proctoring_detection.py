@@ -51,11 +51,12 @@ def upgrade(db=None) -> dict:
 
         existing = {c["name"] for c in _inspector(bind).get_columns("proctoring_policies")}
         added = []
-        with bind.begin() as conn:
-            for name, statement in COLUMNS:
-                if name not in existing:
-                    conn.execute(text(statement))
-                    added.append(name)
+        # The runner already holds the step's transaction: execute on the
+        # connection it handed us rather than opening a second one.
+        for name, statement in COLUMNS:
+            if name not in existing:
+                bind.execute(text(statement))
+                added.append(name)
         return {"status": "success", "action": "upgrade", "columns_added": added}
     finally:
         if should_close:

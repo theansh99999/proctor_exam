@@ -44,9 +44,8 @@ def upgrade(db=None) -> dict:
             org_cols = [c["name"] for c in inspector.get_columns("organizations")]
             if "is_suspended" not in org_cols:
                 print("[MIGRATION] Adding is_suspended column to organizations...")
-                with bind.connect() as conn:
-                    conn.execute(text("ALTER TABLE organizations ADD COLUMN is_suspended BOOLEAN DEFAULT FALSE"))
-                    conn.commit()
+                conn = bind
+                conn.execute(text("ALTER TABLE organizations ADD COLUMN is_suspended BOOLEAN DEFAULT FALSE"))
                 columns_added.append("organizations.is_suspended")
 
         # 2. Add columns to users
@@ -54,15 +53,13 @@ def upgrade(db=None) -> dict:
             user_cols = [c["name"] for c in inspector.get_columns("users")]
             if "is_active" not in user_cols:
                 print("[MIGRATION] Adding is_active column to users...")
-                with bind.connect() as conn:
-                    conn.execute(text("ALTER TABLE users ADD COLUMN is_active BOOLEAN DEFAULT TRUE"))
-                    conn.commit()
+                conn = bind
+                conn.execute(text("ALTER TABLE users ADD COLUMN is_active BOOLEAN DEFAULT TRUE"))
                 columns_added.append("users.is_active")
             if "is_suspended" not in user_cols:
                 print("[MIGRATION] Adding is_suspended column to users...")
-                with bind.connect() as conn:
-                    conn.execute(text("ALTER TABLE users ADD COLUMN is_suspended BOOLEAN DEFAULT FALSE"))
-                    conn.commit()
+                conn = bind
+                conn.execute(text("ALTER TABLE users ADD COLUMN is_suspended BOOLEAN DEFAULT FALSE"))
                 columns_added.append("users.is_suspended")
 
         # 3. Create tables: audit_logs, platform_configs, organization_configs
@@ -124,9 +121,8 @@ def downgrade(db=None) -> dict:
             if tbl_name in existing_tables:
                 print(f"[MIGRATION] Dropping {tbl_name} table...")
                 if is_postgres:
-                    with bind.connect() as conn:
-                        conn.execute(text(f"DROP TABLE IF EXISTS {tbl_name} CASCADE"))
-                        conn.commit()
+                    conn = bind
+                    conn.execute(text(f"DROP TABLE IF EXISTS {tbl_name} CASCADE"))
                 else:
                     tbl_cls.__table__.drop(bind=bind, checkfirst=True)
                 tables_dropped.append(tbl_name)
@@ -138,20 +134,17 @@ def downgrade(db=None) -> dict:
             if "organizations" in inspector.get_table_names():
                 org_cols = [c["name"] for c in inspector.get_columns("organizations")]
                 if "is_suspended" in org_cols:
-                    with bind.connect() as conn:
-                        conn.execute(text("ALTER TABLE organizations DROP COLUMN IF EXISTS is_suspended CASCADE"))
-                        conn.commit()
+                    conn = bind
+                    conn.execute(text("ALTER TABLE organizations DROP COLUMN IF EXISTS is_suspended CASCADE"))
 
             if "users" in inspector.get_table_names():
                 user_cols = [c["name"] for c in inspector.get_columns("users")]
                 if "is_suspended" in user_cols:
-                    with bind.connect() as conn:
-                        conn.execute(text("ALTER TABLE users DROP COLUMN IF EXISTS is_suspended CASCADE"))
-                        conn.commit()
+                    conn = bind
+                    conn.execute(text("ALTER TABLE users DROP COLUMN IF EXISTS is_suspended CASCADE"))
                 if "is_active" in user_cols:
-                    with bind.connect() as conn:
-                        conn.execute(text("ALTER TABLE users DROP COLUMN IF EXISTS is_active CASCADE"))
-                        conn.commit()
+                    conn = bind
+                    conn.execute(text("ALTER TABLE users DROP COLUMN IF EXISTS is_active CASCADE"))
 
         print(f"[MIGRATION] Phase 10 downgrade complete: dropped {tables_dropped}")
         return {

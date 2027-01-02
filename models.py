@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Text, func, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Text, func, UniqueConstraint, Index
 
 from sqlalchemy.orm import relationship, backref, synonym
 
@@ -65,6 +65,11 @@ class User(Base):
     is_active = Column(Boolean, default=True)
 
     is_suspended = Column(Boolean, default=False)
+
+    # Revocation counter: a JWT carries the value it was minted with, and a
+    # mismatch rejects it. Bumped on password change, role change and
+    # "sign out everywhere".
+    token_version = Column(Integer, default=0, nullable=False, server_default="0")
 
 
 
@@ -666,7 +671,9 @@ class Submission(Base):
 
     __table_args__ = (
 
-        UniqueConstraint("exam_id", "student_id", name="uq_submission_exam_student"),
+        UniqueConstraint("exam_id", "student_id", "attempt_number", name="uq_submission_exam_student_attempt"),
+
+        Index("ix_submissions_exam_student", "exam_id", "student_id"),
 
     )
 
@@ -677,6 +684,10 @@ class Submission(Base):
     exam_id = Column(Integer, ForeignKey("exams.id"))
 
     student_id = Column(Integer, ForeignKey("users.id"))
+
+    # One row per attempt. A retake is a new submission; the first attempt is
+    # kept as evidence rather than overwritten.
+    attempt_number = Column(Integer, default=1, nullable=False, server_default="1")
 
     score = Column(Float, index=True)
 

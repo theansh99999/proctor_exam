@@ -36,26 +36,30 @@ from core.templates import templates
 
 logger = logging.getLogger("examproctor.app")
 
-# Schema at boot. Migrations run in every environment, production included:
-# each step is additive and tracked in schema_migrations, so an up-to-date
-# database is a no-op, while a deploy picks up new columns and tables on hosts
-# without shell access. The ORM create_all is still development-only.
-if not os.getenv("TESTING", ""):
-    if not IS_PRODUCTION:
-        try:
-            models.Base.metadata.create_all(bind=engine)
-        except Exception as e:
-            logger.warning("[STARTUP_WARN] Could not auto-create tables: %s", e)
-    try:
-        from migrations import run_migrations
-        run_migrations.bootstrap_schema(engine)
-    except Exception as e:
-        logger.warning("[STARTUP_WARN] Could not apply schema migrations: %s", e)
+# Schema is NOT applied here. Import time is the wrong place: every worker
+# imports this module at once, and a failure there used to be logged and
+# ignored. The schema is brought up to date once per deploy inside the lifespan
+# below (advisory-locked, one transaction per step, fail-hard).
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup diagnostics
+    # 1. Schema first, before anything is served. ensure_schema() runs the
+    # additive steps under a PostgreSQL advisory lock, so four workers cannot
+    # apply the same step at once, and raises on failure: a process that cannot
+    # bring the schema up to date must not answer requests on a half-migrated
+    # database. Set MIGRATIONS_ON_STARTUP=false when the host runs
+    # `python -m migrations.run_migrations upgrade` as a release command.
+    if not os.getenv("TESTING", ""):
+        from migrations import run_migrations
+        try:
+            run_migrations.ensure_schema(engine)
+        except Exception:
+            logger.critical("[STARTUP_FATAL] Schema migrations failed - refusing to start.",
+                            exc_info=True)
+            raise
+
+    # 2. Startup diagnostics
     cfg = get_sanitized_config()
     logger.info("[STARTUP] ExamProctor starting in '%s' environment.", cfg["environment"])
     logger.info("[STARTUP] Active DB: %s, Redis: %s", cfg["database_url"], cfg["redis_url"])

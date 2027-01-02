@@ -56,70 +56,66 @@ def upgrade(db=None) -> dict:
         # 2. Add columns to exams
         if "exams" in existing_tables:
             exam_cols = [c["name"] for c in inspector.get_columns("exams")]
-            with bind.connect() as conn:
-                if "randomize_options" not in exam_cols:
-                    conn.execute(text("ALTER TABLE exams ADD COLUMN randomize_options BOOLEAN DEFAULT FALSE"))
-                    columns_added.append("exams.randomize_options")
-                if "is_adaptive" not in exam_cols:
-                    conn.execute(text("ALTER TABLE exams ADD COLUMN is_adaptive BOOLEAN DEFAULT FALSE"))
-                    columns_added.append("exams.is_adaptive")
-                if "adaptive_config" not in exam_cols:
-                    conn.execute(text("ALTER TABLE exams ADD COLUMN adaptive_config TEXT"))
-                    columns_added.append("exams.adaptive_config")
-                if "attempt_policy" not in exam_cols:
-                    conn.execute(text("ALTER TABLE exams ADD COLUMN attempt_policy TEXT"))
-                    columns_added.append("exams.attempt_policy")
-                if "blueprint_id" not in exam_cols:
-                    conn.execute(text("ALTER TABLE exams ADD COLUMN blueprint_id INTEGER REFERENCES assessment_blueprints(id) ON DELETE SET NULL"))
-                    columns_added.append("exams.blueprint_id")
-                if "template_id" not in exam_cols:
-                    conn.execute(text("ALTER TABLE exams ADD COLUMN template_id INTEGER REFERENCES assessment_templates(id) ON DELETE SET NULL"))
-                    columns_added.append("exams.template_id")
-                conn.commit()
+            conn = bind
+            if "randomize_options" not in exam_cols:
+                conn.execute(text("ALTER TABLE exams ADD COLUMN randomize_options BOOLEAN DEFAULT FALSE"))
+                columns_added.append("exams.randomize_options")
+            if "is_adaptive" not in exam_cols:
+                conn.execute(text("ALTER TABLE exams ADD COLUMN is_adaptive BOOLEAN DEFAULT FALSE"))
+                columns_added.append("exams.is_adaptive")
+            if "adaptive_config" not in exam_cols:
+                conn.execute(text("ALTER TABLE exams ADD COLUMN adaptive_config TEXT"))
+                columns_added.append("exams.adaptive_config")
+            if "attempt_policy" not in exam_cols:
+                conn.execute(text("ALTER TABLE exams ADD COLUMN attempt_policy TEXT"))
+                columns_added.append("exams.attempt_policy")
+            if "blueprint_id" not in exam_cols:
+                conn.execute(text("ALTER TABLE exams ADD COLUMN blueprint_id INTEGER REFERENCES assessment_blueprints(id) ON DELETE SET NULL"))
+                columns_added.append("exams.blueprint_id")
+            if "template_id" not in exam_cols:
+                conn.execute(text("ALTER TABLE exams ADD COLUMN template_id INTEGER REFERENCES assessment_templates(id) ON DELETE SET NULL"))
+                columns_added.append("exams.template_id")
 
         # 3. Add columns to assessment_sections
         if "assessment_sections" in existing_tables:
             sec_cols = [c["name"] for c in inspector.get_columns("assessment_sections")]
-            with bind.connect() as conn:
-                if "is_mandatory" not in sec_cols:
-                    conn.execute(text("ALTER TABLE assessment_sections ADD COLUMN is_mandatory BOOLEAN DEFAULT TRUE"))
-                    columns_added.append("assessment_sections.is_mandatory")
-                if "time_limit_minutes" not in sec_cols:
-                    conn.execute(text("ALTER TABLE assessment_sections ADD COLUMN time_limit_minutes INTEGER"))
-                    columns_added.append("assessment_sections.time_limit_minutes")
-                if "navigation_mode" not in sec_cols:
-                    conn.execute(text("ALTER TABLE assessment_sections ADD COLUMN navigation_mode VARCHAR(20) DEFAULT 'free'"))
-                    columns_added.append("assessment_sections.navigation_mode")
-                if "instructions" not in sec_cols:
-                    conn.execute(text("ALTER TABLE assessment_sections ADD COLUMN instructions TEXT"))
-                    columns_added.append("assessment_sections.instructions")
-                if "randomize_questions" not in sec_cols:
-                    conn.execute(text("ALTER TABLE assessment_sections ADD COLUMN randomize_questions BOOLEAN DEFAULT FALSE"))
-                    columns_added.append("assessment_sections.randomize_questions")
-                conn.commit()
+            conn = bind
+            if "is_mandatory" not in sec_cols:
+                conn.execute(text("ALTER TABLE assessment_sections ADD COLUMN is_mandatory BOOLEAN DEFAULT TRUE"))
+                columns_added.append("assessment_sections.is_mandatory")
+            if "time_limit_minutes" not in sec_cols:
+                conn.execute(text("ALTER TABLE assessment_sections ADD COLUMN time_limit_minutes INTEGER"))
+                columns_added.append("assessment_sections.time_limit_minutes")
+            if "navigation_mode" not in sec_cols:
+                conn.execute(text("ALTER TABLE assessment_sections ADD COLUMN navigation_mode VARCHAR(20) DEFAULT 'free'"))
+                columns_added.append("assessment_sections.navigation_mode")
+            if "instructions" not in sec_cols:
+                conn.execute(text("ALTER TABLE assessment_sections ADD COLUMN instructions TEXT"))
+                columns_added.append("assessment_sections.instructions")
+            if "randomize_questions" not in sec_cols:
+                conn.execute(text("ALTER TABLE assessment_sections ADD COLUMN randomize_questions BOOLEAN DEFAULT FALSE"))
+                columns_added.append("assessment_sections.randomize_questions")
 
         # 4. Add columns to exam_sessions
         if "exam_sessions" in existing_tables:
             sess_cols = [c["name"] for c in inspector.get_columns("exam_sessions")]
-            with bind.connect() as conn:
-                if "adaptive_state" not in sess_cols:
-                    conn.execute(text("ALTER TABLE exam_sessions ADD COLUMN adaptive_state TEXT"))
-                    columns_added.append("exam_sessions.adaptive_state")
-                if "current_section_id" not in sess_cols:
-                    conn.execute(text("ALTER TABLE exam_sessions ADD COLUMN current_section_id INTEGER REFERENCES assessment_sections(id) ON DELETE SET NULL"))
-                    columns_added.append("exam_sessions.current_section_id")
-                if "completed_sections" not in sess_cols:
-                    conn.execute(text("ALTER TABLE exam_sessions ADD COLUMN completed_sections TEXT"))
-                    columns_added.append("exam_sessions.completed_sections")
-                conn.commit()
+            conn = bind
+            if "adaptive_state" not in sess_cols:
+                conn.execute(text("ALTER TABLE exam_sessions ADD COLUMN adaptive_state TEXT"))
+                columns_added.append("exam_sessions.adaptive_state")
+            if "current_section_id" not in sess_cols:
+                conn.execute(text("ALTER TABLE exam_sessions ADD COLUMN current_section_id INTEGER REFERENCES assessment_sections(id) ON DELETE SET NULL"))
+                columns_added.append("exam_sessions.current_section_id")
+            if "completed_sections" not in sess_cols:
+                conn.execute(text("ALTER TABLE exam_sessions ADD COLUMN completed_sections TEXT"))
+                columns_added.append("exam_sessions.completed_sections")
 
         # 5. Add columns to question_sessions
         if "question_sessions" in existing_tables:
             qs_cols = [c["name"] for c in inspector.get_columns("question_sessions")]
             if "option_order" not in qs_cols:
-                with bind.connect() as conn:
-                    conn.execute(text("ALTER TABLE question_sessions ADD COLUMN option_order TEXT"))
-                    conn.commit()
+                conn = bind
+                conn.execute(text("ALTER TABLE question_sessions ADD COLUMN option_order TEXT"))
                 columns_added.append("question_sessions.option_order")
 
         print(f"[MIGRATION] Phase 11 upgrade complete: created {tables_created}, columns {columns_added}")
@@ -161,9 +157,8 @@ def downgrade(db=None) -> dict:
             if tbl_name in existing_tables:
                 print(f"[MIGRATION] Dropping {tbl_name} table...")
                 if is_postgres:
-                    with bind.connect() as conn:
-                        conn.execute(text(f"DROP TABLE IF EXISTS {tbl_name} CASCADE"))
-                        conn.commit()
+                    conn = bind
+                    conn.execute(text(f"DROP TABLE IF EXISTS {tbl_name} CASCADE"))
                 else:
                     tbl_cls.__table__.drop(bind=bind, checkfirst=True)
                 tables_dropped.append(tbl_name)
@@ -173,19 +168,18 @@ def downgrade(db=None) -> dict:
         if is_postgres:
             inspector = inspect(bind)
             tbls = inspector.get_table_names()
-            with bind.connect() as conn:
-                if "exams" in tbls:
-                    for col in ["randomize_options", "is_adaptive", "adaptive_config", "attempt_policy", "blueprint_id", "template_id"]:
-                        conn.execute(text(f"ALTER TABLE exams DROP COLUMN IF EXISTS {col} CASCADE"))
-                if "assessment_sections" in tbls:
-                    for col in ["is_mandatory", "time_limit_minutes", "navigation_mode", "instructions", "randomize_questions"]:
-                        conn.execute(text(f"ALTER TABLE assessment_sections DROP COLUMN IF EXISTS {col} CASCADE"))
-                if "exam_sessions" in tbls:
-                    for col in ["adaptive_state", "current_section_id", "completed_sections"]:
-                        conn.execute(text(f"ALTER TABLE exam_sessions DROP COLUMN IF EXISTS {col} CASCADE"))
-                if "question_sessions" in tbls:
-                    conn.execute(text("ALTER TABLE question_sessions DROP COLUMN IF EXISTS option_order CASCADE"))
-                conn.commit()
+            conn = bind
+            if "exams" in tbls:
+                for col in ["randomize_options", "is_adaptive", "adaptive_config", "attempt_policy", "blueprint_id", "template_id"]:
+                    conn.execute(text(f"ALTER TABLE exams DROP COLUMN IF EXISTS {col} CASCADE"))
+            if "assessment_sections" in tbls:
+                for col in ["is_mandatory", "time_limit_minutes", "navigation_mode", "instructions", "randomize_questions"]:
+                    conn.execute(text(f"ALTER TABLE assessment_sections DROP COLUMN IF EXISTS {col} CASCADE"))
+            if "exam_sessions" in tbls:
+                for col in ["adaptive_state", "current_section_id", "completed_sections"]:
+                    conn.execute(text(f"ALTER TABLE exam_sessions DROP COLUMN IF EXISTS {col} CASCADE"))
+            if "question_sessions" in tbls:
+                conn.execute(text("ALTER TABLE question_sessions DROP COLUMN IF EXISTS option_order CASCADE"))
 
         print(f"[MIGRATION] Phase 11 downgrade complete: dropped {tables_dropped}")
         return {
