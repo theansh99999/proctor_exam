@@ -59,7 +59,14 @@ async def lifespan(app: FastAPI):
                             exc_info=True)
             raise
 
-    # 2. Startup diagnostics
+    # 2. Runtime configuration: refuse a production deploy that would silently
+    # lose a guarantee it claims (shared rate limits, shared proctoring bus,
+    # single writer per process). See core/runtime_checks.py.
+    from core.runtime_checks import validate_runtime
+    runtime_facts = validate_runtime()
+    logger.info("[STARTUP] Runtime: %s", runtime_facts)
+
+    # 3. Startup diagnostics
     cfg = get_sanitized_config()
     logger.info("[STARTUP] ExamProctor starting in '%s' environment.", cfg["environment"])
     logger.info("[STARTUP] Active DB: %s, Redis: %s", cfg["database_url"], cfg["redis_url"])

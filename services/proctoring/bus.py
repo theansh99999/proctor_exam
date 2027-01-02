@@ -208,7 +208,15 @@ def _create_bus() -> EventBus:
         if redis_url and _redis_reachable(redis_url):
             logger.info("[PROCTORING_BUS] Using Redis pub/sub on channel '%s'.", config.events_channel())
             return RedisEventBus(redis_url, config.events_channel())
-        logger.warning("[PROCTORING_BUS] Redis requested but unreachable; using the in-process bus.")
+        logger.error(
+            "[PROCTORING_BUS] Redis requested but unreachable: falling back to in-process delivery. "
+            "Live monitoring will only reach candidates connected to this process. "
+            "core/runtime_checks refuses this combination on a multi-instance production deploy."
+        )
+    elif backend == config.BUS_REDIS:
+        pass
+    else:
+        logger.warning("[PROCTORING_BUS] Backend '%s' is in-process: live monitoring is per instance.", backend)
     return InMemoryEventBus()
 
 

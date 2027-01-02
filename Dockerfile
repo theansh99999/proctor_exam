@@ -52,12 +52,18 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 
 EXPOSE 10000
 
-# Production ASGI server execution with graceful shutdown
-CMD ["gunicorn", "main:app", \
-     "-w", "4", \
-     "-k", "uvicorn.workers.UvicornWorker", \
-     "-b", "0.0.0.0:10000", \
-     "--timeout", "120", \
-     "--graceful-timeout", "30", \
-     "--access-logfile", "-", \
-     "--error-logfile", "-"]
+# Production ASGI server execution with graceful shutdown.
+# --preload imports the app once instead of once per worker; --max-requests
+# recycles a worker so a slow leak cannot grow without bound. Workers come from
+# WEB_CONCURRENCY so the pool sizing in core/config.py matches what runs.
+CMD ["sh", "-c", "gunicorn main:app \
+     -w ${WEB_CONCURRENCY:-2} \
+     -k uvicorn.workers.UvicornWorker \
+     -b 0.0.0.0:10000 \
+     --preload \
+     --max-requests 1000 \
+     --max-requests-jitter 100 \
+     --timeout 120 \
+     --graceful-timeout 30 \
+     --access-logfile - \
+     --error-logfile -"]

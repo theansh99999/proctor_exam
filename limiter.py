@@ -47,8 +47,16 @@ def client_key(request) -> str:
     return get_remote_address(request)
 
 
+# Where the buckets live. In memory they are per process, so four workers mean
+# four times the limit; production should point this at Redis. core/runtime_checks
+# refuses to start a multi-instance production deploy without it.
+STORAGE_URI = (os.getenv("RATE_LIMIT_STORAGE_URI")
+               or (os.getenv("REDIS_URL") if IS_PRODUCTION else "")
+               or "").strip()
+
 limiter = Limiter(
     key_func=client_key,
     default_limits=[DEFAULT_LIMIT],
     enabled=ENABLED,
+    storage_uri=STORAGE_URI or "memory://",
 )

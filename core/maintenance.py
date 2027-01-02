@@ -32,10 +32,15 @@ CACHE_TTL_SECONDS = 5.0
 
 
 def invalidate_maintenance_cache():
-    """Immediately invalidate the maintenance mode memory cache."""
+    """Immediately invalidate the maintenance mode cache, everywhere it exists."""
 
     _maintenance_cache["value"] = None
     _maintenance_cache["expires_at"] = 0.0
+    try:
+        from core.cache import cache_delete
+        cache_delete("platform:maintenance_mode")
+    except Exception:
+        pass
 
 
 def is_maintenance_mode(db: Optional[Session] = None) -> bool:
@@ -47,6 +52,19 @@ def is_maintenance_mode(db: Optional[Session] = None) -> bool:
     now = time.time()
     if _maintenance_cache["value"] is not None and now < _maintenance_cache["expires_at"]:
         return _maintenance_cache["value"]
+
+    # With more than one instance the 5-second window is not just a cache: it
+    # is how long another worker keeps serving after the switch. Redis (when it
+    # is there) gives every instance the same answer and a shared invalidation.
+    try:
+        from core.cache import cache_get, cache_set
+        cached = cache_get("platform:maintenance_mode")
+        if cached is not None:
+            _maintenance_cache["value"] = bool(cached)
+            _maintenance_cache["expires_at"] = now + CACHE_TTL_SECONDS
+            return bool(cached)
+    except Exception:
+        pass
 
     should_close_db = False
     if db is None:
@@ -72,6 +90,11 @@ def is_maintenance_mode(db: Optional[Session] = None) -> bool:
 
     _maintenance_cache["value"] = is_active
     _maintenance_cache["expires_at"] = now + CACHE_TTL_SECONDS
+    try:
+        from core.cache import cache_set
+        cache_set("platform:maintenance_mode", is_active, ttl=CACHE_TTL_SECONDS)
+    except Exception:
+        pass
     return is_active
 
 

@@ -47,9 +47,21 @@ APP_BASE_URL = (os.getenv("APP_BASE_URL") or "").rstrip("/")
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/exam_proctor")
 
 # Connection Pooling Settings
-DB_POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "20"))
-DB_MAX_OVERFLOW = int(os.getenv("DB_MAX_OVERFLOW", "10"))
-DB_POOL_TIMEOUT = int(os.getenv("DB_POOL_TIMEOUT", "30"))
+#
+# The pool is per process. The image used to run 4 workers with pool_size=20 and
+# max_overflow=10, which is 120 connections from the web tier alone, plus the
+# worker and any split service. Neon's free tier refuses that many. The pool is
+# now sized from the database's own budget when one is declared:
+#   DB_MAX_CONNECTIONS=90 WEB_CONCURRENCY=4  ->  pool_size 17, overflow 5
+WORKERS = int(os.getenv("WEB_CONCURRENCY", "1") or 1)
+DB_MAX_CONNECTIONS = int(os.getenv("DB_MAX_CONNECTIONS", "0") or 0)
+DB_MAX_OVERFLOW = int(os.getenv("DB_MAX_OVERFLOW", "5"))
+if DB_MAX_CONNECTIONS > 0:
+    # Leave room for the background worker and ad-hoc sessions.
+    DB_POOL_SIZE = max(2, (DB_MAX_CONNECTIONS // max(1, WORKERS)) - DB_MAX_OVERFLOW - 2)
+else:
+    DB_POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "5"))
+DB_POOL_TIMEOUT = int(os.getenv("DB_POOL_TIMEOUT", "10"))
 DB_POOL_RECYCLE = int(os.getenv("DB_POOL_RECYCLE", "1800"))  # Recycle connections every 30 mins
 
 # ── Redis & Caching Configuration ─────────────────────────────────────────────
@@ -110,6 +122,9 @@ def get_sanitized_config() -> dict:
         "is_testing": IS_TESTING,
         "database_url": _mask_url(DATABASE_URL),
         "db_pool_size": DB_POOL_SIZE,
+        "db_max_overflow": DB_MAX_OVERFLOW,
+        "db_max_connections": DB_MAX_CONNECTIONS,
+        "web_concurrency": WORKERS,
         "db_max_overflow": DB_MAX_OVERFLOW,
         "db_pool_recycle": DB_POOL_RECYCLE,
         "redis_url": _mask_url(REDIS_URL),
