@@ -387,3 +387,85 @@ def enforce_org_access(user: Any, resource_org_id: Optional[int], resource_name:
             detail=f"Access denied: you do not have permission to access this {resource_name} across organization boundaries."
 
         )
+
+
+# ── Deny-by-default tenant isolation ───────────────────────────────────────────
+#
+# The 24 call sites that grew up across the modules all used the same
+# conjunction:
+#
+#     if user.organization_id and exam.organization_id \
+#             and user.organization_id != exam.organization_id:
+#         raise 403
+#
+# which fails OPEN on any NULL: a user row with organization_id NULL (legacy
+# accounts, seeded rows) skipped the comparison entirely, and an org_admin with
+# no organization could read every assessment on the platform. Absence of data
+# is not permission. This helper is the single replacement: it denies when
+# either side is missing, and the only bypass is a platform super admin.
+
+
+def require_org_access(
+    user: Any,
+    resource_org_id: Optional[int],
+    resource_name: str = "resource",
+    allow_unscoped_resource: bool = False,
+) -> None:
+    """Raise 403 unless `user` may act on a resource owned by `resource_org_id`.
+
+    Rules:
+    - super_admin: allowed everywhere.
+    - user without an organization: denied for a tenant-owned resource. A
+      staff account must belong to an organization to act on its data.
+    - resource without an organization: denied for non-super-admins unless the
+      caller explicitly opts in (`allow_unscoped_resource=True`), which is only
+      for platform-level rows that are genuinely global by design.
+    - otherwise the ids must match.
+    """
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+        )
+
+    if is_super_admin(user):
+        return
+
+    user_org_id = getattr(user, "organization_id", None)
+    if user_org_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Access denied: your account does not belong to an organization, so it "
+                f"cannot access this {resource_name}. Ask an administrator to assign one."
+            ),
+        )
+
+    if resource_org_id is None:
+        if allow_unscoped_resource:
+            return
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Access denied: this {resource_name} has no organization assigned, so "
+                f"only a platform administrator may access it."
+            ),
+        )
+
+    if user_org_id != resource_org_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Access denied: you do not have permission to access this {resource_name} "
+                f"across organization boundaries."
+            ),
+        )
+
+
+def can_access_org(user: Any, resource_org_id: Optional[int]) -> bool:
+    """Boolean form of require_org_access, for filtering lists rather than raising."""
+    try:
+        require_org_access(user, resource_org_id)
+        return True
+    except HTTPException:
+        return False
