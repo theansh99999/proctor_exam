@@ -73,7 +73,7 @@
     <div class="col-12">
         <div class="d-flex align-items-center mb-3">
             <h5 class="fw-bold mb-0 text-body-emphasis">Live Monitoring Center</h5>
-            <span class="badge bg-danger rounded-pill ms-3 pulse-badge shadow-sm">{{ icon('dot') }} {{ active_exams_data|length }} ONLINE</span>
+            <span class="badge bg-success ms-3">{{ icon('dot') }} {{ active_exams_data|length }} live now</span>
         </div>
 
         <div class="row g-3">
@@ -98,7 +98,7 @@
                                 <small class="text-muted text-uppercase fw-bold" style="font-size: 0.70rem; letter-spacing: 0.5px;">Total Flags Captured</small>
                             </div>
                         </div>
-                        <a href="/teacher/exam/{{ item.exam.id }}/monitor" class="btn btn-danger w-100 fw-bold shadow border-2 border-danger" style="transition: transform 0.2s;">
+                        <a href="/teacher/exam/{{ item.exam.id }}/monitor" class="btn btn-primary w-100 fw-semibold">
                             {{ icon('broadcast') }} Connect to Live Feed
                         </a>
                     </div>
